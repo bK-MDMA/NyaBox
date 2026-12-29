@@ -1,0 +1,3341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NyaBox</title>
+<style>
+  /* ===== NyaBox：经典 Win32 灰皮 ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    font-family: "MS Sans Serif", "Tahoma", "Microsoft YaHei", "SimSun", sans-serif;
+    font-size: 12px;
+    background: #d4d0c8;
+    color: #000;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* ---- 应用根容器 ---- */
+  .v8 {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    outline: none;
+    background: #d4d0c8;
+    border: 1px solid;
+    border-color: #dfdfdf #404040 #404040 #dfdfdf;
+  }
+  .v8:focus { outline: none; }
+
+  /* ---- rebar：菜单栏 + 工具栏所在的凹槽条 ---- */
+  .rebar {
+    flex: none;
+    background: #d4d0c8;
+    border-bottom: 1px solid #808080;
+    box-shadow: 0 1px 0 #fff;
+  }
+
+  /* ---- 菜单栏 ---- */
+  .v8-menubar {
+    display: flex;
+    align-items: stretch;
+    height: 20px;
+    padding: 1px 2px;
+  }
+  .v8-menu {
+    position: relative;
+    padding: 2px 7px 3px;
+    cursor: default;
+    white-space: nowrap;
+  }
+  .v8-menu > b { font-weight: normal; text-decoration: underline; text-underline-offset: 1px; }
+  .v8-menu:hover, .v8-menu.is-open { background: #0a246a; color: #fff; }
+  .v8-menu.is-open:hover { background: #0a246a; }
+  .v8-dropdown {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    min-width: 160px;
+    z-index: 40;
+    background: #d4d0c8;
+    border: 1px solid;
+    border-color: #dfdfdf #404040 #404040 #dfdfdf;
+    box-shadow: 2px 2px 0 rgba(0,0,0,.35);
+    padding: 2px;
+    color: #000;
+  }
+  .v8-menu.is-open .v8-dropdown { display: block; }
+  .v8-menuitem {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 3px 20px 3px 22px;
+    background: transparent;
+    border: 0;
+    font: inherit;
+    color: inherit;
+    cursor: default;
+    white-space: nowrap;
+    position: relative;
+  }
+  .v8-menuitem:hover:not([disabled]) { background: #0a246a; color: #fff; }
+  .v8-menuitem[disabled] { color: #808080; text-shadow: 1px 1px 0 #fff; }
+  .v8-menuitem .accel { position: absolute; right: 8px; }
+  .v8-set-title { margin: 0 0 6px; font-size: 14px; }
+  .v8-tabs { display: flex; gap: 2px; border-bottom: 1px solid #808080; margin-bottom: 8px; }
+  .v8-tab { padding: 4px 14px; background: #d4d0c8; border: 1px solid; border-color: #dfdfdf #808080 #808080 #dfdfdf; border-bottom: none; font-size: 12px; cursor: pointer; }
+  .v8-tab.is-active { background: #fff; padding-bottom: 5px; margin-bottom: -1px; font-weight: bold; }
+  .v8-tabpage { max-height: 46vh; overflow: auto; }
+  .v8-hint { color: #606060; font-size: 11px; display: block; margin-top: 2px; }
+  .v8-stats { background: #f0f0f0; border: 1px solid #a0a0a0; padding: 6px 8px; font-size: 12px; line-height: 1.7; }
+  .v8-menusep { height: 0; margin: 3px 2px; border-top: 1px solid #808080; border-bottom: 1px solid #fff; }
+
+  /* ---- 工具栏（rebar 内的 gripper + flat buttons） ---- */
+  .v8-toolbar {
+    display: flex;
+    align-items: stretch;
+    padding: 2px 4px 3px;
+    gap: 0;
+  }
+  .v8-grip { width: 6px; margin-right: 4px; background:
+    linear-gradient(90deg, #fff 0, #fff 1px, #808080 1px, #808080 2px, #d4d0c8 2px, #d4d0c8 3px, #fff 3px, #fff 4px, #808080 4px, #808080 5px, transparent 5px);
+    background-size: 5px 100%; background-repeat: repeat-y; }
+  .v8-tbtn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    min-width: 44px;
+    padding: 3px 6px 2px;
+    background: transparent;
+    border: 1px solid transparent;
+    font: inherit;
+    color: inherit;
+    cursor: default;
+  }
+  .v8-tbtn img { width: 22px; height: 22px; image-rendering: pixelated; pointer-events: none; }
+  .v8-tbtn:hover:not([disabled]) { border-color: #fff #404040 #404040 #fff; }
+  .v8-tbtn:active:not([disabled]) { border-color: #404040 #fff #fff #404040; }
+  .v8-tbtn[disabled] { opacity: .45; filter: grayscale(1); }
+  .v8-tbtn.is-down { border-color: #404040 #fff #fff #404040; background: #e6e3dd; }
+  .v8-tsep { width: 0; margin: 3px 5px; border-left: 1px solid #808080; border-right: 1px solid #fff; }
+
+  /* ---- 工作区：VM 图标列表 / 屏幕区 ---- */
+  .v8-workspace { flex: 1; position: relative; overflow: hidden; }
+
+  .v8-details {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    bottom: 4px;
+    width: 208px;
+    background: #d4d0c8;
+    border: 1px solid;
+    border-color: #dfdfdf #808080 #808080 #dfdfdf;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .v8-details-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 6px; }
+  .v8-details-head img { width: 32px; height: 24px; image-rendering: pixelated; margin-right: 0 !important; }
+  .v8-details-head b { font-size: 14px; word-break: break-all; margin-left: 16px !important; }
+  .v8-details-rule { height: 2px; border-top: 1px solid #808080; border-bottom: 1px solid #fff; margin: 0 6px; }
+  .v8-details-rows { flex: 1; overflow: auto; padding: 8px 10px; }
+  .v8-details-row { display: flex; margin: 0 0 6px; font-size: 12px; }
+  .v8-details-row .k { flex: none; width: 76px; color: #000; }
+  .v8-details-row .v { flex: 1; word-break: break-all; color: #000; }
+  .v8-details-btns { display: flex; gap: 6px; padding: 8px 10px 10px; }
+  .v8-details-btns .v8-btn { flex: 1; }
+  .v8-list-bar {
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    right: 216px;
+    height: 30px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 0 2px;
+  }
+  .v8-list-bar input { flex: 1; }
+  .v8-list-bar select { width: 130px; }
+  #v8-multibar {
+    position: absolute;
+    left: 8px;
+    bottom: 34px;
+    z-index: 30;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    background: #ffffe1;
+    border: 1px solid #000;
+    box-shadow: 2px 2px 0 rgba(0,0,0,.35);
+  }
+  .v8-vm.is-multisel, .v8-vmrow.is-multisel { background: #b5d5ff; }
+  .v8-vm.is-multisel.is-selected, .v8-vmrow.is-multisel.is-selected { background: #0a246a; }
+  .v8-list {
+    position: absolute;
+    top: 38px;
+    left: 4px;
+    top: 4px;
+    bottom: 4px;
+    right: 216px;
+    padding: 8px;
+    overflow: auto;
+    background: #fff;
+    border: 1px solid;
+    border-color: #808080 #dfdfdf #dfdfdf #808080;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .v8-vm {
+    width: 96px;
+    padding: 6px 2px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    border: 1px solid transparent;
+    cursor: default;
+    text-align: center;
+  }
+  .v8-vm img { width: 44px; height: 34px; image-rendering: pixelated; pointer-events: none; margin-bottom: 3px; }
+  .v8-vm span { line-height: 1.15; word-break: break-all; }
+  .v8-vm.is-selected { background: #0a246a; color: #fff; }
+  .v8-vm .v8-vm-badge { font-size: 10px; color: #008000; }
+  .v8-vm.is-selected .v8-vm-badge { color: #7fff7f; }
+  .v8-list-empty { padding: 6px; color: #404040; }
+  /* ---- 详细资料视图 ---- */
+  .v8-list.is-details { flex-direction: column; flex-wrap: nowrap; align-content: stretch; gap: 0; }
+  .v8-details-head,
+  .v8-vmrow {
+    display: grid;
+    grid-template-columns: 18px minmax(120px, 1.4fr) minmax(100px, 1.1fr) 72px 120px 100px;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+    padding: 3px 6px;
+    box-sizing: border-box;
+    white-space: nowrap;
+    overflow: hidden;
+    font-size: 12px;
+  }
+  .v8-details-head { font-weight: bold; border-bottom: 1px solid #808080; position: sticky; top: -8px; background: #fff; }
+  .v8-details-head span, .v8-vmrow span { overflow: hidden; text-overflow: ellipsis; }
+  .v8-vmrow img { width: 16px; height: 12px; image-rendering: pixelated; margin-right: 5px; }
+  .v8-vmrow.is-selected { background: #0a246a; color: #fff; }
+  .v8-vmrow .v8-run { color: #008000; }
+  .v8-vmrow.is-selected .v8-run { color: #7fff7f; }
+  /* 菜单里的选中圆点（大图标/详细资料） */
+  .v8-menuitem[data-radio]::before { content: "○ "; width: 1em; display: inline-block; }
+  .v8-menuitem[data-radio].is-on::before { content: "● "; }
+
+  /* ---- 屏幕区（虚拟机运行时） ---- */
+  .v8-screen {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    background: #000;
+    margin: 4px;
+    border: 1px solid;
+    border-color: #808080 #dfdfdf #dfdfdf #808080;
+    overflow: hidden;
+  }
+  .v8-screen.is-active { display: flex; }
+  .v8-screen-body { flex: 1; position: relative; overflow: scroll; overflow-x: auto; scrollbar-gutter: stable; background: #000; text-align: center; }
+  #v8-scrollback {
+    display: none;
+    white-space: pre;
+    font: 14px/14px "Courier New", monospace;
+    color: #b0b0b0;
+    text-align: left;
+    padding: 4px 4px 0;
+    min-width: 100%;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  #v8-scrollback.has-content { display: block; }
+  #v8-screen-container { display: inline-block; position: relative; min-width: 100%; min-height: 100%; user-select: text; -webkit-user-select: text; cursor: text; transform-origin: center center; }
+  #v8-screen-container > div {
+    white-space: pre;
+    font: 14px/14px "Courier New", monospace;
+    color: #f0f0f0;
+    text-align: left;
+    padding: 4px;
+    overflow: hidden;
+  }
+  #v8-screen-container > canvas { display: none; image-rendering: pixelated; }
+  #v8-screen-container { display: none !important; }
+  .v8-screen-session { display: none; white-space: pre; font: 14px/14px "Courier New", monospace; color: #f0f0f0; text-align: left; padding: 4px; overflow: hidden; min-width: 100%; min-height: 100%; user-select: text; -webkit-user-select: text; cursor: text; outline: none; }
+  .v8-screen-session > div { white-space: pre; text-align: left; }
+  .v8-screen-session > canvas { display: none; image-rendering: pixelated; }
+  #v8-pad { position: fixed; right: 16px; bottom: 48px; z-index: 999; background: rgba(212,208,200,0.95); border: 2px solid #808080; border-radius: 8px; padding: 8px; display: none; user-select: none; box-shadow: 2px 2px 8px rgba(0,0,0,0.4); }
+  #v8-pad.is-open { display: block; }
+  #v8-pad .pad-row { display: flex; justify-content: center; gap: 6px; margin: 4px 0; }
+  #v8-pad .pad-btn { width: 44px; height: 44px; border: 2px solid #404040; background: #e8e4dc; border-radius: 6px; font: bold 13px sans-serif; cursor: pointer; touch-action: none; }
+  #v8-pad .pad-btn:active, #v8-pad .pad-btn.is-down { background: #b0c4e8; }
+  #v8-drop-hint { position: fixed; inset: 0; z-index: 10000; background: rgba(10,36,106,0.35); border: 4px dashed #0a246a; display: none; align-items: center; justify-content: center; font: bold 28px sans-serif; color: #fff; text-shadow: 0 1px 4px #000; pointer-events: none; }
+  #v8-drop-hint.is-drag { display: flex; }
+  #v8-stats { position: fixed; right: 16px; top: 56px; z-index: 999; background: rgba(212,208,200,0.97); border: 2px solid #808080; border-radius: 6px; padding: 10px; min-width: 260px; display: none; box-shadow: 2px 2px 8px rgba(0,0,0,0.4); }
+  #v8-stats.is-open { display: block; }
+  #v8-stats table { width: 100%; font: 12px sans-serif; border-collapse: collapse; }
+  #v8-stats td, #v8-stats th { text-align: left; padding: 2px 8px 2px 0; color: #000; }
+  #v8-stats th { border-bottom: 1px solid #808080; }
+  .v8-quota-bar { height: 10px; background: #b8b4ac; border: 1px solid #808080; border-radius: 3px; overflow: hidden; margin: 3px 0 2px; }
+  .v8-quota-fill { height: 100%; width: 0; background: #0a8a0a; transition: width .4s; }
+  #v8-ctx { position: fixed; z-index: 10001; min-width: 150px; background: #d4d0c8; border: 1px solid; border-color: #dfdfdf #404040 #404040 #dfdfdf; box-shadow: 2px 2px 0 rgba(0,0,0,.35); padding: 2px; display: none; }
+  #v8-ctx.is-open { display: block; }
+  #v8-ctx .v8-menuitem { padding: 4px 20px 4px 14px; }
+  .oplog-row { padding: 1px 0; color: #000; }
+  .oplog-row .t { display: inline-block; min-width: 140px; color: #0a246a; font-family: monospace; }
+  .v8-screen-status {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 20px;
+    padding: 0 6px;
+    background: #d4d0c8;
+    border-top: 1px solid #808080;
+    font-size: 11px;
+    color: #000;
+  }
+  .v8-screen-close {
+    flex: none;
+    margin: 4px;
+    align-self: flex-end;
+  }
+
+  /* ---- 状态栏 ---- */
+  .v8-statusbar {
+    flex: none;
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    height: 22px;
+    background: #d4d0c8;
+  }
+  .v8-pane {
+    padding: 2px 6px;
+    border: 1px solid;
+    border-color: #808080 #fff #fff #808080;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .v8-pane.grow { flex: 1; }
+  .v8-pane.fixed { flex: none; min-width: 64px; text-align: center; }
+
+  /* ---- 通用对话框（本应用内） ---- */
+  .v8-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    background: rgba(0,0,0,.18);
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .v8-overlay.is-open { display: flex; }
+  .v8-dialog {
+    width: min(380px, calc(100% - 24px));
+    max-height: calc(100% - 40px);
+    overflow: auto;
+    background: #d4d0c8;
+    border: 1px solid;
+    border-color: #dfdfdf #404040 #404040 #dfdfdf;
+    box-shadow: 3px 3px 0 rgba(0,0,0,.35);
+    padding: 10px;
+  }
+  .v8-dialog h3 { font-size: 12px; font-weight: bold; margin-bottom: 8px; }
+  .v8-dialog p { margin: 4px 0; line-height: 1.5; }
+  .v8-field { margin: 8px 0; }
+  .v8-field label { display: block; margin-bottom: 3px; }
+  .v8-field select, .v8-field input[type="text"] {
+    width: 100%;
+    font: inherit;
+    padding: 2px 3px;
+    background: #fff;
+    border: 1px solid;
+    border-color: #808080 #dfdfdf #dfdfdf #808080;
+  }
+  .v8-field input[type="file"] { font: inherit; width: 100%; }
+  .v8-btnrow { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
+  .v8-btn {
+    min-width: 72px;
+    padding: 3px 10px;
+    font: inherit;
+    background: #d4d0c8;
+    border: 1px solid;
+    border-color: #dfdfdf #404040 #404040 #dfdfdf;
+    box-shadow: 1px 1px 0 #000;
+    cursor: default;
+  }
+  .v8-btn:active { border-color: #404040 #dfdfdf #dfdfdf #404040; box-shadow: none; }
+  .v8-btn.primary { font-weight: bold; }
+  .v8-progress { height: 14px; border: 1px solid; border-color: #808080 #fff #fff #808080; background: #fff; margin-top: 8px; }
+  .v8-progress i { display: block; height: 100%; width: 0; background: repeating-linear-gradient(90deg, #0a246a 0 8px, transparent 8px 10px); }
+  .v8-log { font-size: 11px; color: #404040; margin-top: 6px; max-height: 84px; overflow: auto; white-space: pre-wrap; }
+
+  ::-webkit-scrollbar { width: 15px; height: 15px; }
+  ::-webkit-scrollbar-track { background: #dfdfdf; }
+  ::-webkit-scrollbar-thumb { background: #d4d0c8; border: 1px solid; border-color: #fff #404040 #404040 #fff; }
+  ::-webkit-scrollbar-corner { background: #dfdfdf; }
+</style>
+</head>
+<body>
+<div tabindex="-1" class="v8" id="v8root">
+  <div class="rebar">
+    <div class="v8-menubar" id="v8-menubar">
+      <div class="v8-menu" data-menu="file">文件(<b>F</b>)<div class="v8-dropdown">
+        <button class="v8-menuitem" data-act="new">新建虚拟机(<b>N</b>)…<span class="accel">Ctrl+N</span></button>
+        <button class="v8-menuitem" data-act="import-url">从 URL 导入并启动(<b>U</b>)…</button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="export-state" disabled>导出状态…</button>
+        <button class="v8-menuitem" data-act="import-state" disabled>导入状态…</button>
+        <button class="v8-menuitem" data-act="delete">删除(<b>D</b>)<span class="accel">Del</span></button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="close">退出(<b>X</b>)</button>
+      </div></div>
+      <div class="v8-menu" data-menu="machine">虚拟机(<b>M</b>)<div class="v8-dropdown">
+        <button class="v8-menuitem" data-act="start">启动(<b>S</b>)</button>
+        <button class="v8-menuitem" data-act="start-fresh">全新启动(丢弃保存状态)</button>
+        <button class="v8-menuitem" data-act="pause" disabled>暂停(<b>P</b>)</button>
+        <button class="v8-menuitem" data-act="reset" disabled>重启(<b>R</b>)</button>
+        <button class="v8-menuitem" data-act="screenshot" disabled>截图(<b>P</b>)…</button>
+        <button class="v8-menuitem" data-act="snapshots" disabled>快照槽位…</button>
+        <button class="v8-menuitem" data-act="send-cad" disabled>发送 Ctrl+Alt+Del</button>
+        <button class="v8-menuitem" data-act="stop" disabled>关闭电源(<b>O</b>)</button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="clone">克隆(<b>C</b>)…</button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="attach-fda">添加虚拟软驱(<b>A</b>)…</button>
+        <button class="v8-menuitem" data-act="attach-cd">添加虚拟光驱(C)…</button>
+        <button class="v8-menuitem" data-act="attach-hda">添加虚拟硬盘(H)…</button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="import-vm">导入虚拟机(<b>I</b>)…</button>
+        <button class="v8-menuitem" data-act="import-batch">批量导入镜像…</button>
+        <button class="v8-menuitem" data-act="export-vm">导出虚拟机(E)…</button>
+        <button class="v8-menuitem" data-act="share-vm">分享虚拟机…</button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="settings">设置(<b>E</b>)…</button>
+      </div></div>
+      <div class="v8-menu" data-menu="device">设备(<b>D</b>)<div class="v8-dropdown">
+        <button class="v8-menuitem" data-act="eject-floppy">弹出软盘</button>
+        <button class="v8-menuitem" data-act="change-floppy">更换软盘镜像…</button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="eject-cd">弹出光盘</button>
+        <button class="v8-menuitem" data-act="change-cd">更换光盘镜像…</button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="copy-screen">复制屏幕文本(C)</button>
+        <button class="v8-menuitem" data-act="paste">粘贴到虚拟机(P)…</button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="share-folder">共享文件夹…</button>
+        <button class="v8-menuitem" data-act="gamepad">虚拟手柄…</button>
+      </div></div>
+      <div class="v8-menu" data-menu="view">查看(<b>V</b>)<div class="v8-dropdown">
+        <button class="v8-menuitem" data-act="fullscreen">全屏(<b>F</b>)<span class="accel">Ctrl+F</span></button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="view-icons">大图标(<b>G</b>)</button>
+        <button class="v8-menuitem" data-act="view-details">详细资料(<b>D</b>)</button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="theme-classic">主题：经典银灰</button>
+        <button class="v8-menuitem" data-act="theme-dark">主题：暗色</button>
+        <button class="v8-menuitem" data-act="theme-retro">主题：怀旧蓝(9x 桌面)</button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="stats">统计面板…</button>
+        <button class="v8-menuitem" data-act="oplog">操作日志…</button>
+        <button class="v8-menuitem" data-act="autorestore">开机恢复上次虚拟机</button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="refresh-list">刷新(<b>R</b>)</button>
+        <button class="v8-menuitem" data-act="back-to-list">返回虚拟机列表</button>
+      </div></div>
+      <div class="v8-menu" data-menu="help">帮助(<b>H</b>)<div class="v8-dropdown">
+        <button class="v8-menuitem" data-act="keys">快捷键(<b>K</b>)…</button>
+        <div class="v8-menusep"></div>
+        <button class="v8-menuitem" data-act="about">关于 NyaBox(<b>A</b>)…</button>
+      </div></div>
+    </div>
+    <div class="v8-toolbar" id="v8-toolbar">
+      <span class="v8-grip"></span>
+      <button class="v8-tbtn" data-act="new" title="新建一台虚拟机"><img src="" data-icon="new" alt=""><span>新建</span></button>
+      <button class="v8-tbtn" data-act="start" title="启动选中的虚拟机"><img src="" data-icon="start" alt=""><span>启动</span></button>
+      <button class="v8-tbtn" data-act="pause" title="暂停 / 继续" disabled><img src="" data-icon="pause" alt=""><span id="v8-pause-label">暂停</span></button>
+      <button class="v8-tbtn" data-act="reset" title="重启（硬复位）" disabled><img src="" data-icon="reset" alt=""><span>重启</span></button>
+      <button class="v8-tbtn" data-act="stop" title="关闭电源" disabled><img src="" data-icon="stop" alt=""><span>关闭电源</span></button>
+      <span class="v8-tsep"></span>
+      <button class="v8-tbtn" data-act="fullscreen" title="全屏显示"><img src="" data-icon="full" alt=""><span>全屏</span></button>
+      <button class="v8-tbtn" data-act="settings" title="虚拟机设置"><img src="" data-icon="settings" alt=""><span>设置</span></button>
+      <span class="v8-tsep"></span>
+      <button class="v8-tbtn" data-act="share-folder" title="共享文件夹（B: 盘）"><img src="" data-icon="share" alt=""><span>共享</span></button>
+      <button class="v8-tbtn" data-act="gamepad" title="虚拟手柄"><img src="" data-icon="pad" alt=""><span>手柄</span></button>
+    </div>
+  </div>
+
+  <div class="v8-workspace">
+    <div class="v8-list-bar">
+      <input type="text" id="v8-search" placeholder="搜索虚拟机…">
+      <select id="v8-sort">
+        <option value="default">默认顺序</option>
+        <option value="name">按名称</option>
+        <option value="os">按操作系统</option>
+        <option value="mem">按内存</option>
+        <option value="status">按状态</option>
+      </select>
+    </div>
+    <div class="v8-list" id="v8-list"></div>
+    <div class="v8-details" id="v8-details"></div>
+
+    <div class="v8-screen" id="v8-screen">
+      <div class="v8-screen-body">
+        <div id="v8-scrollback"></div>
+        <div id="v8-screen-container">
+          <div></div>
+          <canvas></canvas>
+        </div>
+      </div>
+      <div class="v8-screen-status">
+        <span id="v8-screen-name">—</span>
+        <span id="v8-screen-state"></span>
+        <span style="flex:1"></span>
+        <span>欢迎使用NyaBox虚拟机管理器</span>
+        <button class="v8-btn" id="v8-mute-btn">声音：开</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="v8-multibar">已选 <b id="v8-mulcount">0</b> 台虚拟机 <button class="v8-btn" id="v8-multidel">删除所选…</button> <button class="v8-btn" id="v8-multiclear">取消选择</button></div>
+  <div class="v8-statusbar">
+    <div class="v8-pane grow" id="v8-status-left">就绪</div>
+    <div class="v8-pane fixed" id="v8-status-count">0 台虚拟机</div>
+    <div class="v8-pane fixed" id="v8-status-engine">v86_64</div>
+  </div>
+</div>
+
+<!-- 新建 / 设置 / 关于 对话框 -->
+<div class="v8-overlay" id="v8-overlay">
+  <div class="v8-dialog" id="v8-dialog"></div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   NyaBox ——（v86 引擎）
+   
+   ============================================================ */
+
+var NYA = {
+  ENGINE_JS: "assets/NyaBox/libv86.js",
+  WASM: "assets/NyaBox/v86.wasm",
+  BIOS: "assets/NyaBox/seabios.bin",
+  VGABIOS: "assets/NyaBox/vgabios.bin",
+  IMAGES: {
+    freedos:  { url: "assets/NyaBox/images/freedos722.img",    kind: "fda", label: "FreeDOS" },
+    kolibri:  { url: "assets/NyaBox/images/kolibri.img",       kind: "fda", label: "KolibriOS" },
+    buildroot:{ url: "assets/NyaBox/images/buildroot-bzimage.bin", kind: "bzimage", label: "Linux (Buildroot)" },
+    alpine64: { url: "assets/NyaBox/images/alpine-virt-3.19.9-x86_64.iso", kind: "cd", label: "Alpine Linux x64" }
+  },
+  PRESETS: {
+    freedos:  { name: "FreeDOS",           mem: 32,  icon: "freedos" },
+    kolibri:  { name: "KolibriOS",         mem: 64,  icon: "kolibri" },
+    buildroot:{ name: "Linux (Buildroot)", mem: 128, icon: "linux" },
+    alpine64: { name: "Alpine Linux x64",  mem: 512, icon: "linux" },
+  },
+  LS_KEY: "nyabox.vms.v1"
+};
+
+var $ = function (sel, root) { return (root || document).querySelector(sel); };
+var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+
+var state = {
+  vms: [],            // {id,name,type,memMB,fdaUrl,cdUrl,hdaFile?,created}
+  selected: null,
+  running: null,      // 当前聚焦的运行会话 {id, vm, machine, paused, restoring, cont}
+  sessions: {},       // id → 运行会话（支持多开）
+  engineLoaded: false,
+  multiOrder: []      // 当前列表显示顺序的 id（用于 Shift 范围多选）
+};
+
+/* ---------------- 图标（内联 SVG，经典 32 位色风格） ---------------- */
+var ICONS = (function () {
+  function svg(inner, vb) {
+    return "data:image/svg+xml," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + (vb || "0 0 32 32") + '">' + inner + "</svg>");
+  }
+  var monitor = function (screen) { return svg(
+    '<rect x="3" y="5" width="26" height="19" fill="#1a1aa8" stroke="#000"/>' +
+    '<rect x="5" y="7" width="22" height="15" fill="#5fb2ff" stroke="#000"/>' + screen +
+    '<rect x="13" y="24" width="6" height="3" fill="#c0c0c0" stroke="#000"/>' +
+    '<rect x="9" y="27" width="14" height="2" fill="#b0b0b0" stroke="#000"/>'); };
+  var cube = '<path d="M9 11l7-3 7 3v8l-7 3-7-3z" fill="#ffd94a" stroke="#7a5b00"/>' +
+    '<path d="M9 11l7 3 7-3M16 14v8" fill="none" stroke="#7a5b00"/>';
+  return {
+    // 工具栏小图标
+    "new":     svg('<rect x="4" y="4" width="24" height="24" fill="#fff" stroke="#404040"/><path d="M10 16h12M16 10v12" stroke="#0a246a" stroke-width="3"/>'),
+    "start":   svg('<path d="M8 6l18 10L8 26z" fill="#0a8a0a" stroke="#004000"/>'),
+    "pause":   svg('<rect x="8" y="7" width="6" height="18" fill="#b06000" stroke="#402000"/><rect x="18" y="7" width="6" height="18" fill="#b06000" stroke="#402000"/>'),
+    "reset":   svg('<path d="M24 16a8 8 0 1 1-3-6.2" fill="none" stroke="#0a246a" stroke-width="3"/><path d="M24 4v7h-7z" fill="#0a246a"/>'),
+    "stop":    svg('<rect x="8" y="12" width="16" height="10" rx="1" fill="#c0c0c0" stroke="#404040"/><circle cx="16" cy="17" r="3" fill="#d00000"/><path d="M16 6v4M16 24v4M10 8l2 3M22 8l-2 3M10 26l2-3M22 26l-2-3" stroke="#404040"/>'),
+    "full":    svg('<rect x="4" y="6" width="24" height="18" fill="#fff" stroke="#404040"/><path d="M4 6l6 6M28 6l-6 6M4 24l6-6M28 24l-6-6" stroke="#0a246a" stroke-width="2" fill="none"/>'),
+    "settings":svg('<circle cx="16" cy="16" r="6" fill="#c0c0c0" stroke="#404040"/><circle cx="16" cy="16" r="2" fill="#404040"/><path d="M16 6v4M16 22v4M6 16h4M22 16h4M9 9l3 3M23 9l-3 3M9 23l3-3M23 23l-3-3" stroke="#404040" stroke-width="2"/>'),
+    // VM 列表大图标
+    freedos:  monitor('<text x="9" y="19" font-size="9" fill="#000" font-family="monospace">C:\\</text>'),
+    kolibri:  monitor('<circle cx="16" cy="14" r="5" fill="#e8b000" stroke="#7a5b00"/>'),
+    linux:    monitor(cube),
+    windows:  monitor('<path d="M10 11l6-1v6l-6 0z M17 10l7-1v7l-7 0z M10 17l6 0v6l-6-1z M17 17l7 0v7l-7-1z" fill="#4aa8ff" stroke="#fff" stroke-width="0.8"/>'),
+    android:  monitor('<path d="M11 16a5 5 0 0 1 10 0z" fill="#95c93f" stroke="#4a6b10"/><path d="M11.5 14l-2-2M20.5 14l2-2" stroke="#4a6b10"/><rect x="11" y="16" width="10" height="4" rx="1" fill="#95c93f" stroke="#4a6b10"/>'),
+    generic:  monitor('<rect x="10" y="10" width="12" height="9" fill="#ffd94a" stroke="#7a5b00"/>')
+  };
+})();
+
+/* ---------------- 持久化 ---------------- */
+var idb = null;
+function idbOpen() {
+  return new Promise(function (res, rej) {
+    if (idb) return res(idb);
+    var rq = indexedDB.open("nyabox", 2);
+    rq.onupgradeneeded = function () {
+      var db = rq.result;
+      if (!db.objectStoreNames.contains("states")) db.createObjectStore("states");
+      if (!db.objectStoreNames.contains("files")) db.createObjectStore("files");
+      if (!db.objectStoreNames.contains("chunks")) db.createObjectStore("chunks");
+    };
+    rq.onsuccess = function () { idb = rq.result; res(idb); };
+    rq.onerror = function () { rej(rq.error); };
+  });
+}
+function idbSet(store, key, val) {
+  return idbOpen().then(function (db) {
+    return new Promise(function (res, rej) {
+      var tx = db.transaction(store, "readwrite");
+      tx.objectStore(store).put(val, key);
+      tx.oncomplete = res; tx.onerror = function () { rej(tx.error); };
+    });
+  });
+}
+function idbGet(store, key) {
+  return idbOpen().then(function (db) {
+    return new Promise(function (res, rej) {
+      var rq = db.transaction(store).objectStore(store).get(key);
+      rq.onsuccess = function () { res(rq.result); }; rq.onerror = function () { rej(rq.error); };
+    });
+  });
+}
+function idbDel(store, key) {
+  return idbOpen().then(function (db) {
+    return new Promise(function (res, rej) {
+      var tx = db.transaction(store, "readwrite");
+      tx.objectStore(store).delete(key);
+      tx.oncomplete = res; tx.onerror = function () { rej(tx.error); };
+    });
+  });
+}
+
+/* ---------- 稀疏磁盘：大空白硬盘按 1MB 块存进 IndexedDB，按需读写 ---------- */
+var SPARSE_BUFFERS = new Set();
+
+function IDBSparseBuffer(key, sizeBytes) {
+  this.key = key;
+  this.byteLength = sizeBytes;
+  this.CHUNK = 1048576;
+  this.cache = new Map();      // 块号 -> Uint8Array
+  this.dirty = new Set();
+  this.flushTimer = null;
+  this.onload = this.onprogress = undefined;
+  SPARSE_BUFFERS.add(this);
+}
+IDBSparseBuffer.prototype.load = function () { return Promise.resolve(); };
+IDBSparseBuffer.prototype._chunkSize = function (idx) {
+  var s = this.byteLength - idx * this.CHUNK;
+  return s < 0 ? 0 : Math.min(s, this.CHUNK);
+};
+IDBSparseBuffer.prototype._ensure = function (idx) {
+  var self = this;
+  if (this.cache.has(idx)) return Promise.resolve(this.cache.get(idx));
+  return idbGet("chunks", this.key + "@" + idx).then(function (buf) {
+    var n = self._chunkSize(idx);
+    var arr = buf ? new Uint8Array(buf.slice(0, n)) : new Uint8Array(n);
+    self.cache.set(idx, arr);
+    // 只淘汰干净块，脏块必须留在内存里等待写回
+    while (self.cache.size > 96) {
+      var dropped = false;
+      for (var k of self.cache.keys()) {
+        if (!self.dirty.has(k)) { self.cache.delete(k); dropped = true; break; }
+      }
+      if (!dropped) break;
+    }
+    return arr;
+  });
+};
+IDBSparseBuffer.prototype.get = function (offset, len, cb) {
+  var self = this;
+  offset = Number(offset); len = Number(len);
+  if (!len) { cb(new Uint8Array(0)); return; }
+  var result = new Uint8Array(len);
+  var start = Math.floor(offset / this.CHUNK);
+  var end = Math.floor((offset + len - 1) / this.CHUNK);
+  var pending = 1, finished = false;
+  var done = function () { if (!finished && --pending === 0) { finished = true; cb(result); } };
+  for (var idx = start; idx <= end; idx++) {
+    (function (idx) {
+      var lo = Math.max(offset, idx * self.CHUNK) - idx * self.CHUNK;
+      var hi = Math.min(offset + len, (idx + 1) * self.CHUNK) - idx * self.CHUNK;
+      if (hi <= lo) return;
+      pending++;
+      self._ensure(idx).then(function (arr) {
+        result.set(arr.subarray(lo, hi), idx * self.CHUNK + lo - offset);
+        done();
+      }).catch(function () { done(); });
+    })(idx);
+  }
+  done();
+};
+IDBSparseBuffer.prototype.set = function (offset, data, cb) {
+  var self = this;
+  offset = Number(offset);
+  var start = Math.floor(offset / this.CHUNK);
+  var end = Math.floor((offset + data.length - 1) / this.CHUNK);
+  var pending = 1, finished = false;
+  var done = function () { if (!finished && --pending === 0) { finished = true; cb(); } };
+  for (var idx = start; idx <= end; idx++) {
+    (function (idx) {
+      var lo = Math.max(offset, idx * self.CHUNK) - idx * self.CHUNK;
+      var hi = Math.min(offset + data.length, (idx + 1) * self.CHUNK) - idx * self.CHUNK;
+      if (hi <= lo) return;
+      pending++;
+      self._ensure(idx).then(function (arr) {
+        arr.set(data.subarray(lo, hi), lo);
+        self.dirty.add(idx);
+        done();
+      }).catch(function () { done(); });
+    })(idx);
+  }
+  done();
+  this._scheduleFlush();
+};
+IDBSparseBuffer.prototype._scheduleFlush = function () {
+  var self = this;
+  if (this.flushTimer) return;
+  this.flushTimer = setTimeout(function () {
+    self.flushTimer = null;
+    self.flush();
+  }, 1500);
+};
+IDBSparseBuffer.prototype.flush = function () {
+  var self = this;
+  if (this.flushTimer) { clearTimeout(this.flushTimer); this.flushTimer = null; }
+  var list = Array.from(this.dirty);
+  if (!list.length) return Promise.resolve();
+  this.dirty.clear();
+  return Promise.all(list.map(function (idx) {
+    var arr = self.cache.get(idx);
+    if (!arr) return Promise.resolve();
+    return idbSet("chunks", self.key + "@" + idx, arr.slice().buffer);
+  })).catch(function () {});
+};
+IDBSparseBuffer.prototype.get_buffer = function (cb) { if (cb) cb(); };
+IDBSparseBuffer.prototype.get_state = function () { return [Array.from(this.dirty)]; };
+IDBSparseBuffer.prototype.set_state = function (a) { this.dirty = new Set(a && a[0] || []); };
+
+function sparseFlushAll() {
+  SPARSE_BUFFERS.forEach(function (b) { b.flush(); });
+}
+window.addEventListener("beforeunload", sparseFlushAll);
+
+function idbDelChunks(prefix) {
+  return idbOpen().then(function (db) {
+    return new Promise(function (res, rej) {
+      var tx = db.transaction("chunks", "readwrite");
+      tx.objectStore("chunks").delete(IDBKeyRange.bound(prefix + "@", prefix + "@\uffff"));
+      tx.oncomplete = res; tx.onerror = function () { rej(tx.error); };
+    });
+  });
+}
+
+function loadVMs() {
+  try { state.vms = JSON.parse(localStorage.getItem(NYA.LS_KEY) || "[]") || []; }
+  catch (e) { state.vms = []; }
+}
+function saveVMs() {
+  try { localStorage.setItem(NYA.LS_KEY, JSON.stringify(state.vms)); } catch (e) {}
+}
+function uid() { return "vm" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+/* ---------------- 渲染 ---------------- */
+function selectedVM() {
+  return state.vms.find(function (v) { return v.id === state.selected; }) || null;
+}
+function statusLeft(text) { $("#v8-status-left").textContent = text; }
+function updateCount() { $("#v8-status-count").textContent = state.vms.length + " 台虚拟机"; }
+
+function renderList() {
+  var list = $("#v8-list");
+  list.innerHTML = "";
+  var details = getViewMode() === "details";
+  var shown = filterSortVMs();
+  state.multiOrder = shown.map(function (v) { return v.id; });
+  list.classList.toggle("is-details", details);
+  if (!shown.length) {
+    var empty = document.createElement("div");
+    empty.className = "v8-list-empty";
+    empty.textContent = "还没有虚拟机。点工具栏上的“新建”创建一台 FreeDOS、KolibriOS 或 Linux 虚拟机。";
+    list.appendChild(empty);
+  }
+  if (details && shown.length) {
+    var head = document.createElement("div");
+    head.className = "v8-details-head";
+    var cols = [["", ""], ["name", "名称"], ["os", "操作系统"], ["mem", "内存"], ["disk", "硬盘"], ["status", "状态"]];
+    var curSort = getSort(), curDir = getSortDir();
+    cols.forEach(function (c) {
+      var sp = document.createElement("span");
+      if (c[0]) {
+        sp.textContent = c[1] + (curSort === c[0] ? (curDir === "desc" ? " ▼" : " ▲") : "");
+        sp.style.cursor = "pointer";
+        sp.title = "点击按此列排序";
+        sp.addEventListener("click", function () {
+          if (getSort() === c[0]) setSortDir(getSortDir() === "asc" ? "desc" : "asc");
+          else { setSort(c[0]); setSortDir("asc"); }
+          var sel = $("#v8-sort"); if (sel) sel.value = getSort();
+          renderList();
+        });
+      } else sp.textContent = "";
+      head.appendChild(sp);
+    });
+    list.appendChild(head);
+  }
+  shown.forEach(function (vm) {
+    var presetType = NYA.PRESETS[vm.type];
+    var os = presetType ? presetType.name : "自定义镜像";
+    var disk = (vm.customFileKey && (vm.customKind || "fda") === "hda") ? "自定义硬盘镜像" : vm.sparseHdaMB ? (vm.sparseHdaMB + " MB（稀疏）") : vm.hdaKey ? "已挂载" : vm.hdaUrl ? shortUrl(vm.hdaUrl) : "无";
+    var sess = state.sessions[vm.id];
+    var status = sess ? (sess.paused ? "已暂停" : "运行中") : (vm.hasSavedState ? "已保存状态" : "已关闭电源");
+    var el = document.createElement("div");
+    el.className = (details ? "v8-vmrow" : "v8-vm") + (vm.id === state.selected ? " is-selected" : "") + (state.multi && state.multi.has(vm.id) ? " is-multisel" : "");
+    el.dataset.id = vm.id;
+    var img = document.createElement("img");
+    img.src = ICONS[(NYA.PRESETS[vm.type] || {}).icon || vm.type] || ICONS.generic;
+    img.alt = "";
+    el.appendChild(img);
+    if (details) {
+      ["vm.name", "os", "mem", "disk", "status"].forEach(function (k, idx) {
+        var sp = document.createElement("span");
+        var val = k === "vm.name" ? vm.name : k === "os" ? os : k === "mem" ? (vm.memMB || 64) + " MB" : k === "disk" ? disk : status;
+        sp.textContent = val;
+        if (k === "status") sp.className = "v8-run";
+        el.appendChild(sp);
+      });
+    } else {
+      var name = document.createElement("span");
+      name.textContent = vm.name;
+      el.appendChild(name);
+    }
+    var click = function () { selectVM(vm.id); };
+    var dbl = function () {
+      if (state.sessions[vm.id]) { focusSession(vm.id); statusLeft("已回到虚拟机屏幕。"); return; }
+      startVM(vm.id);
+    };
+    el.addEventListener("click", function (e) {
+      if (e.ctrlKey || e.metaKey) { state.multi = state.multi || new Set(); if (state.multi.has(vm.id)) state.multi.delete(vm.id); else state.multi.add(vm.id); updateMultiBar(); renderList(); return; }
+      if (e.shiftKey) {
+        var order = state.multiOrder || [];
+        var ti = order.indexOf(vm.id);
+        if (ti !== -1) {
+          var ai = order.indexOf(state.selected); if (ai === -1) ai = ti;
+          state.multi = state.multi || new Set();
+          var lo = Math.min(ai, ti), hi = Math.max(ai, ti);
+          for (var mi = lo; mi <= hi; mi++) state.multi.add(order[mi]);
+          updateMultiBar(); renderList(); return;
+        }
+      }
+      if (state.multi && state.multi.size) { state.multi.clear(); updateMultiBar(); }
+      click(e);
+    });
+    el.addEventListener("dblclick", dbl);
+    list.appendChild(el);
+  });
+  updateCount();
+  renderDetails();
+}
+
+function filterSortVMs() {
+  var q = (getSearch() || "").toLowerCase();
+  var arr = state.vms.filter(function (vm) {
+    if (!q) return true;
+    var os = (NYA.PRESETS[vm.type] || {}).name || "自定义镜像";
+    return vm.name.toLowerCase().indexOf(q) !== -1 || os.toLowerCase().indexOf(q) !== -1;
+  });
+  var mode = getSort();
+  function st(v) { return state.sessions[v.id] ? (state.sessions[v.id].paused ? 1 : 0) : (v.hasSavedState ? 2 : 3); }
+  if (mode === "name") arr.sort(function (a, b) { return a.name.localeCompare(b.name, "zh"); });
+  else if (mode === "os") arr.sort(function (a, b) { return a.type.localeCompare(b.type) || a.name.localeCompare(b.name, "zh"); });
+  else if (mode === "mem") arr.sort(function (a, b) { return (b.memMB || 64) - (a.memMB || 64); });
+  else if (mode === "status") arr.sort(function (a, b) { return st(a) - st(b); });
+  else if (mode === "disk") arr.sort(function (a, b) {
+    function dk(v) { return v.sparseHdaMB ? 3 : v.hdaKey ? 2 : v.hdaUrl ? 1 : 0; }
+    return dk(a) - dk(b) || a.name.localeCompare(b.name, "zh");
+  });
+  if (mode !== "default" && getSortDir() === "desc") arr.reverse();
+  return arr;
+}
+function getSearch() { try { return localStorage.getItem("nyabox.q") || ""; } catch (e) { return ""; } }
+function setSearch(q) { try { localStorage.setItem("nyabox.q", q); } catch (e) {} }
+function getSort() { try { return localStorage.getItem("nyabox.sort") || "default"; } catch (e) { return "default"; } }
+function setSort(m) { try { localStorage.setItem("nyabox.sort", m); } catch (e) {} }
+function getSortDir() { try { return localStorage.getItem("nyabox.dir") || "asc"; } catch (e) { return "asc"; } }
+function setSortDir(d) { try { localStorage.setItem("nyabox.dir", d); } catch (e) {} }
+function updateMultiBar() {
+  var bar = $("#v8-multibar"), n = state.multi ? state.multi.size : 0;
+  if (!bar) return;
+  bar.style.display = n ? "flex" : "none";
+  var c = $("#v8-mulcount"); if (c) c.textContent = String(n);
+}
+function bulkDeleteSelected() {
+  if (!state.multi || !state.multi.size) return;
+  var ids = Array.from(state.multi);
+  var deletable = ids.filter(function (id) { return !state.sessions[id]; });
+  var skipped = ids.length - deletable.length;
+  var d = dialogOpen("<h3>批量删除虚拟机</h3><p>确定删除所选的 " + deletable.length + " 台虚拟机？它们的镜像和保存状态都会一并删除。" + (skipped ? "<br>正在运行的 " + skipped + " 台不会被删除。" : "") + "</p><div class='v8-btnrow'><button class='v8-btn' data-cancel>取消</button><button class='v8-btn primary' data-ok>删除</button></div>");
+  $("[data-cancel]", d).addEventListener("click", dialogClose);
+  $("[data-ok]", d).addEventListener("click", function () {
+    deletable.forEach(function (id) {
+      var vm = state.vms.find(function (v) { return v.id === id; });
+      idbDel("states", id).catch(function () {});
+      if (vm) {
+        idbDel("files", vm.customFileKey || vm.id).catch(function () {});
+        ["fda", "cd", "hda", "hdb"].forEach(function (k) { idbDel("files", vm.id + ":" + k).catch(function () {}); });
+        if (vm.sparseHdaMB) idbDelChunks(vm.id + ":hda").catch(function () {});
+      }
+    });
+    state.vms = state.vms.filter(function (v) { return deletable.indexOf(v.id) === -1; });
+    if (state.selected && deletable.indexOf(state.selected) !== -1) state.selected = null;
+    state.multi.clear(); saveVMs(); dialogClose(); renderList(); syncButtons(); updateMultiBar();
+    statusLeft("已删除 " + deletable.length + " 台虚拟机");
+  });
+}
+function textModeCanvas() {
+  var cont = state.running && state.running.cont ? state.running.cont : document.querySelector("#v8-screen-container");
+  var text = cont.getElementsByTagName("div")[0];
+  if (!text) return null;
+  var rows = text.children.length ? Array.prototype.slice.call(text.children) : [text];
+  var cols = Math.max.apply(null, rows.map(function (r) { return r.textContent.length; }));
+  if (!cols) return null;
+  var cw = 9, ch = 16;
+  var canvas = document.createElement("canvas");
+  canvas.width = cols * cw; canvas.height = rows.length * ch;
+  var ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.font = ch - 2 + "px 'Courier New', monospace";
+  ctx.textBaseline = "top";
+  rows.forEach(function (row, y) {
+    var spans = row.children.length ? Array.prototype.slice.call(row.children) : [row];
+    var x = 0;
+    spans.forEach(function (sp) {
+      var t = sp.textContent, cs = getComputedStyle(sp);
+      var w = t.length * cw;
+      if (t) {
+        if (cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent") { ctx.fillStyle = cs.backgroundColor; ctx.fillRect(x * cw, y * ch, w, ch); }
+        ctx.fillStyle = cs.color || "#f0f0f0";
+        ctx.fillText(t, x * cw, y * ch + 1);
+      }
+      x += t.length;
+    });
+  });
+  return canvas;
+}
+function vmScreenshot() {
+  var r = state.running; if (!r) return;
+  var canvas = r.cont.querySelector("canvas");
+  if ((!canvas || !canvas.width || canvas.style.display === "none")) {
+    canvas = textModeCanvas();
+    if (!canvas) { dialogAlert("提示", "没有可截取的画面。"); return; }
+  }
+  try {
+    canvas.toBlob(function (blob) {
+      if (!blob) { dialogAlert("错误", "截图失败。"); return; }
+      var vm = state.vms.find(function (v) { return v.id === r.id; });
+      downloadFile((vm ? vm.name : "vm").replace(/[\\/:*?"<>|]/g, "_") + "-screenshot.png", blob, true);
+      statusLeft("截图已保存为 PNG");
+    }, "image/png");
+  } catch (e) { dialogAlert("错误", "截图失败：" + e); }
+}
+function showKeys() {
+  dialogAlert("快捷键", "Ctrl+N — 新建虚拟机\nF2 — 设置…\nDelete — 删除选中的虚拟机\nCtrl+V — 粘贴到虚拟机\nCtrl+Shift+C — 复制屏幕文本\nCtrl+F — 全屏（运行时）\n\n提示：Ctrl+点（或 Ctrl+A 全选）虚拟机可多选，Shift+点可范围多选，然后点左下角的「删除所选」批量删除。");
+}
+function getViewMode() {
+  try { return localStorage.getItem("nyabox.view") || "icons"; } catch (e) { return "icons"; }
+}
+function setViewMode(m) {
+  try { localStorage.setItem("nyabox.view", m); } catch (e) {}
+  renderList();
+  updateViewMenu();
+  statusLeft(m === "details" ? "视图：详细资料" : "视图：大图标");
+}
+function updateViewMenu() {
+  var m = getViewMode();
+  $$("[data-act='view-icons']").forEach(function (el) { el.classList.toggle("is-on", m === "icons"); });
+  $$("[data-act='view-details']").forEach(function (el) { el.classList.toggle("is-on", m === "details"); });
+}
+
+/* ---------------- 右侧详情栏（同 v8Box 的 .v8-details） ---------------- */
+function bootOrderText(vm) {
+  var v = vm.bootOrder || ((NYA.PRESETS[vm.type] || {}).bootOrder) || 0x213;
+  var names = { 1: "软盘", 2: "硬盘", 3: "光盘" };
+  var parts = [];
+  for (var i = 0; i < 4; i++) {
+    var n = (v >> (4 * i)) & 0xF;
+    if (n && names[n]) parts.push(names[n]);
+  }
+  return parts.join("、") || "默认";
+}
+function shortUrl(u) {
+  if (!u) return "";
+  var s = String(u);
+  var i = s.lastIndexOf("/");
+  return i === -1 ? s : s.slice(i + 1);
+}
+function renderDetails() {
+  var el = $("#v8-details");
+  if (!el) return;
+  var vm = selectedVM();
+  if (!vm) {
+    el.innerHTML = "<div class='v8-details-rows' style='color:#808080'>未选择虚拟机</div>";
+    return;
+  }
+  var runningHere = state.running && state.running.id === vm.id;
+  var status = runningHere ? (state.running.paused ? "已暂停" : "运行中") : (vm.hasSavedState ? "已保存状态" : "已关闭电源");
+  var presetType = NYA.PRESETS[vm.type];
+  var os = presetType ? presetType.name : "自定义镜像";
+  var type = NYA.IMAGES[vm.type] || {};
+  var customDisk = vm.customFileKey && (vm.customKind || "fda") === "hda";
+  var disk = customDisk ? "自定义硬盘镜像" : vm.sparseHdaMB ? (vm.sparseHdaMB + " MB（稀疏）") : vm.hdaKey ? "已挂载" : vm.hdaUrl ? shortUrl(vm.hdaUrl) : "无";
+  var cd = (type.kind === "cd" && !vm.cdEjected) ? (shortUrl(type.url) + "（内置）") : vm.cdKey ? "已挂载" : vm.cdUrl ? shortUrl(vm.cdUrl) : "无";
+  var fd = (type.kind === "fda" && !vm.fdaEjected) ? (shortUrl(type.url) + (vm.type === "freedos" ? " (720KB)" : "")) : vm.fdaKey ? "已挂载" : vm.fdaUrl ? shortUrl(vm.fdaUrl) : "无";
+  var hdb = vm.hdbKey ? "已挂载" : vm.hdbUrl ? shortUrl(vm.hdbUrl) : ((vm.customFileKey && (vm.customKind || "fda") === "hda") && (vm.hdaKey || vm.hdaUrl)) ? (vm.hdaKey ? "已挂载" : shortUrl(vm.hdaUrl)) : "无";
+  var lastRun = vm.lastRun ? new Date(vm.lastRun).toLocaleString("zh-CN", { hour12: false }) : "从未运行";
+  el.innerHTML =
+    "<div class='v8-details-head'><img src=\"" + (ICONS[(NYA.PRESETS[vm.type] || {}).icon || vm.type] || ICONS.generic) + "\" alt=\"\"><b>" + esc(vm.name) + "</b></div>" +
+    "<div class='v8-details-rule'></div>" +
+    "<div class='v8-details-rows'>" +
+    row("状态", status) + row("操作系统", os) + row("内存", (vm.memMB || 64) + " MB") +
+    row("硬盘", disk) + row("第二硬盘", hdb) + row("光驱", cd) + row("软盘", fd) +
+    row("启动顺序", bootOrderText(vm)) + row("网络", vm.netRelay ? "中继：" + shortUrl(vm.netRelay) : "关闭") + row("上次运行", lastRun) +
+    "</div>" +
+    "<div class='v8-details-btns'>" +
+    "<button class='v8-btn primary' id='vd-start'" + (runningHere ? " disabled" : "") + ">启动</button>" +
+    "<button class='v8-btn' id='vd-settings'>设置…</button>" +
+    "</div>";
+  $("#vd-start").addEventListener("click", function () { if (state.sessions[vm.id]) { focusSession(vm.id); return; } startVM(vm.id); });
+  $("#vd-settings").addEventListener("click", function () { openSettings(); });
+  function row(k, v) { return "<div class='v8-details-row'><span class='k'>" + esc(k) + "：</span><span class='v'>" + esc(v) + "</span></div>"; }
+}
+function selectVM(id) {
+  state.selected = id;
+  // 只切换高亮，不重建列表（重建 DOM 会打断双击识别）；
+  // 但列表若与数据不一致（如刚新建/克隆/删除），仍需整体刷新
+  var els = $$(".v8-vm, .v8-vmrow");
+  var domOk = state.vms.length === els.length && state.vms.every(function (vm) {
+    return els.some(function (el) { return el.dataset.id === vm.id; });
+  });
+  if (domOk) {
+    els.forEach(function (el) {
+      el.classList.toggle("is-selected", el.dataset.id === id);
+    });
+  } else {
+    renderList();
+  }
+  renderDetails();
+  syncButtons();
+}
+
+function syncButtons() {
+  var vm = selectedVM();
+  var running = state.running;
+  var isRun = !!(running && running.id === (vm && vm.id));
+  $$(".v8-tbtn, .v8-menuitem").forEach(function (b) {
+    var act = b.dataset.act;
+    if (act === "new") { b.disabled = false; return; }
+    if (act === "start") { b.disabled = !vm || !!(vm && state.sessions[vm.id]); return; }
+    if (act === "pause") {
+      b.disabled = !isRun;
+      $("#v8-pause-label").textContent = running && running.paused ? "继续" : "暂停";
+      return;
+    }
+    if (act === "reset") { b.disabled = !isRun; return; }
+    if (act === "send-cad") { b.disabled = !isRun; return; }
+    if (act === "screenshot") { b.disabled = !isRun; return; }
+    if (act === "stop") { b.disabled = !running; return; }
+    if (act === "fullscreen") { b.disabled = !isRun; return; }
+    if (act === "start-fresh") { b.disabled = !vm || !!(vm && state.sessions[vm.id]); return; }
+    if (act === "settings") { b.disabled = !vm || !!running; return; }
+  });
+  $$("[data-act='export-state'],[data-act='import-state'],[data-act='snapshots']").forEach(function (m) { m.disabled = !running; });
+  $$("[data-act='delete']").forEach(function (m) { m.disabled = !vm || !!running; });
+  $$("[data-act='clone']").forEach(function (m) { m.disabled = !vm || !!running; });
+  $$("[data-act='change-floppy'],[data-act='change-cd'],[data-act='eject-floppy'],[data-act='eject-cd'],[data-act='attach-fda'],[data-act='attach-cd'],[data-act='attach-hda']").forEach(function (m) { m.disabled = !vm || !!running; });
+  $$("[data-act='export-vm']").forEach(function (m) { m.disabled = !vm || !!running; });
+  $$("[data-act='share-vm']").forEach(function (m) { m.disabled = !vm || !!running; });
+}
+
+/* ---------------- v86 引擎 ---------------- */
+function loadEngine() {
+  if (state.engineLoaded) return Promise.resolve();
+  if (!window.__nyaEngineLoader) {
+    window.__nyaEngineLoader = new Promise(function (res, rej) {
+      var s = document.createElement("script");
+      s.src = NYA.ENGINE_JS;
+      s.onload = res; s.onerror = function () { rej(new Error("libv86.js 加载失败")); };
+      document.head.appendChild(s);
+    });
+  }
+  return window.__nyaEngineLoader.then(function () { state.engineLoaded = true; });
+}
+
+function fetchBuffer(url) {
+  return fetch(url).then(function (r) {
+    if (!r.ok) throw new Error("镜像下载失败 HTTP " + r.status);
+    return r.arrayBuffer();
+  });
+}
+
+function driveSpec(vm, kind) {
+  // 返回 v86 配置片段；本地 URL 用 buffer 预载，便于改盘与状态持久化
+  var url = kind === "fda" ? vm.fdaUrl : kind === "cd" ? vm.cdUrl : null;
+  if (!url) return null;
+  return { url: url, async: true };
+}
+
+function bootConfig(vm, buffers, screenEl) {
+  var memMB = vm.memMB || 64;
+  var cfg = {
+    wasm_path: memMB > 3072 ? "assets/NyaBox/v86-mem64.wasm" : NYA.WASM,
+    memory_size: (vm.memMB || 64) * 1024 * 1024,
+    vga_memory_size: 8 * 1024 * 1024,
+    screen_container: screenEl || $("#v8-screen-container"),
+    bios: { url: NYA.BIOS },
+    vga_bios: { url: NYA.VGABIOS },
+    autostart: true,
+    boot_order: vm.bootOrder || ((NYA.PRESETS[vm.type] || {}).bootOrder) || 0x213 // 默认：硬盘 -> 光盘 -> 软盘 之外按预设
+  };
+  var built = NYA.IMAGES[vm.type];
+  if (built && built.kind === "fda" && !vm.fdaEjected) cfg.fda = { url: built.url, async: true };
+  if (built && built.kind === "hda" && !vm.hdaEjected) cfg.hda = { url: built.url, async: true, chunk_size: 262144 };
+  if (built && built.kind === "cd" && !vm.cdEjected) cfg.cdrom = { url: built.url, async: true };
+  if (vm.netRelay) { cfg.network_relay_url = vm.netRelay; cfg.net_device = { type: "ne2k" }; }
+  if (vm.type === "buildroot") { cfg.bzimage = { url: NYA.IMAGES.buildroot.url, async: true }; cfg.cmdline = "console=tty0 console=ttyS0 tsc=reliable"; }
+  if (vm.fdaUrl) cfg.fda = { url: vm.fdaUrl, async: true };
+  if (vm.cdUrl) cfg.cdrom = { url: vm.cdUrl, async: true };
+  if (vm.fdaUrl) cfg.fda = { url: vm.fdaUrl, async: true };
+  if (vm.cdUrl) cfg.cdrom = { url: vm.cdUrl, async: true };
+  var customIsHda = !!vm.customFileKey && (vm.customKind || "fda") === "hda";
+  if (customIsHda) {
+    // 自定义镜像已占用第一硬盘：设置里的“硬盘”自动落到第二硬盘位
+    if (vm.hdaUrl) cfg.hdb = { url: vm.hdaUrl, async: true, chunk_size: 262144 };
+    if (vm.sparseHdaMB) { cfg.hdb = new IDBSparseBuffer(vm.id + ":hda", vm.sparseHdaMB * 1048576); delete cfg.hda; }
+  } else {
+    if (vm.hdaUrl) cfg.hda = { url: vm.hdaUrl, async: true, chunk_size: 262144 };
+  }
+  if (vm.hdbUrl) cfg.hdb = { url: vm.hdbUrl, async: true, chunk_size: 262144 };
+  if (!customIsHda && vm.sparseHdaMB) cfg.hda = new IDBSparseBuffer(vm.id + ":hda", vm.sparseHdaMB * 1048576);
+  if (buffers) {
+    if (buffers.fda) cfg.fda = { buffer: buffers.fda };
+    if (buffers.cd) cfg.cdrom = { buffer: buffers.cd };
+    if (!cfg.hda && buffers.hda) cfg.hda = { buffer: buffers.hda };
+    if (!cfg.hdb && buffers.hdb) cfg.hdb = { buffer: buffers.hdb };
+    if (buffers.bzimage) { cfg.bzimage = { buffer: buffers.bzimage }; cfg.cmdline = "console=tty0 console=ttyS0 tsc=reliable"; }
+  }
+  if (!cfg.fda && !cfg.cdrom && !cfg.hda && !cfg.bzimage) {
+    throw new Error("这台虚拟机没有可引导的镜像，请在“设置”里指定软盘/光盘镜像。");
+  }
+  return cfg;
+}
+
+/* ---------------- 启动 / 暂停 / 重启 / 关机 ---------------- */
+function showScreen(vm) { focusSession(vm.id); }
+function showScreenShell() {
+  $("#v8-list").style.display = "none";
+  $("#v8-screen").classList.add("is-active");
+}
+function makeSessionContainer() {
+  var body = $(".v8-screen-body");
+  var cont = document.createElement("div");
+  cont.className = "v8-screen-session";
+  cont.innerHTML = "<div></div><canvas></canvas>";
+  cont.style.display = "none";
+  body.appendChild(cont);
+  return cont;
+}
+function focusSession(id) {
+  var entry = state.sessions[id];
+  if (!entry) return;
+  $("#v8-list").style.display = "none";
+  $("#v8-screen").classList.add("is-active");
+  $$(".v8-screen-session").forEach(function (el) { el.style.display = el === entry.cont ? "block" : "none"; });
+  $("#v8-screen-name").textContent = entry.vm.name;
+  $("#v8-screen-state").textContent = entry.paused ? "（已暂停）" : "";
+  // 键盘只发给当前聚焦的虚拟机（v86 的键盘监听是全局的，必须逐台门控）
+  Object.keys(state.sessions).forEach(function (k) {
+    var m = state.sessions[k].machine;
+    if (m && m.keyboard_set_status) { try { m.keyboard_set_status(k === id); } catch (e) {} }
+  });
+  state.running = entry;
+  renderList();
+}
+function showList() {
+  $("#v8-list").style.display = "flex";
+  $("#v8-screen").classList.remove("is-active");
+}
+
+function startVM(id) {
+  var vm = state.vms.find(function (v) { return v.id === id; });
+  if (!vm) return;
+  if (state.sessions[id]) { focusSession(id); statusLeft("已切换到正在运行的「" + vm.name + "」。"); return; }
+  vm.lastRun = Date.now(); saveVMs();
+  if (location.protocol === "file:") {
+    var msg = "当前是用 file:// 直接打开的页面，浏览器会拦截 v86 引擎（wasm/镜像）的本地加载，虚拟机无法启动。"
+      + "请通过 HTTP 访问，例如在本文件夹运行: python -m http.server 8734 ，然后打开 http://127.0.0.1:8734/nyabox.html";
+    statusLeft("file:// 下无法加载 v86 引擎");
+    dialogAlert("无法启动：需要通过 HTTP 打开", msg);
+    return;
+  }
+  selectVM(id);
+  statusLeft("加载 v86_64 引擎…");
+  loadEngine().then(function () {
+    showScreenShell();
+    var cont = makeSessionContainer();
+    statusLeft("准备虚拟机…");
+    var wantsRestore = !!vm.hasSavedState;
+    var buffersP = Promise.resolve({});
+    // 自定义镜像 / 已添加的虚拟磁盘：从 IndexedDB 取文件
+    var parts = [];
+    if (vm.customFileKey) {
+      parts.push(idbGet("files", vm.customFileKey).then(function (buf) {
+        if (!buf) throw new Error("找不到自定义镜像文件，请重新在设置里选择。");
+        var o = {}; o[vm.customKind || "fda"] = buf; return o;
+      }));
+    }
+    ["fda", "cd", "hda", "hdb"].forEach(function (kind) {
+      if (!vm[kind + "Key"]) return;
+      parts.push(idbGet("files", vm.id + ":" + kind).then(function (buf) {
+        if (!buf) throw new Error("找不到已添加的" + (kind === "fda" ? "软盘" : kind === "cd" ? "光盘" : kind === "hdb" ? "第二硬盘" : "硬盘") + "镜像，请重新添加。");
+        var customIsHda = !!vm.customFileKey && (vm.customKind || "fda") === "hda";
+        // 自定义镜像已占用第一硬盘时，设置里导入的“硬盘”实际是第二块盘
+        var dest = (customIsHda && kind === "hda") ? "hdb" : kind;
+        var o = {}; o[dest] = buf; return o;
+      }));
+    });
+    buffersP = parts.length ? Promise.all(parts).then(function (arr) { return Object.assign.apply(Object, [{}].concat(arr)); }) : Promise.resolve({});
+
+    return buffersP.then(function (buffers) {
+      var cfg;
+      try { cfg = bootConfig(vm, buffers, cont); } catch (e) { statusLeft(e.message); dialogAlert("无法启动", e.message); showList(); cont.remove(); return; }
+      cfg.autostart = !wantsRestore;
+      var machine;
+      try { machine = new V86(cfg); }
+      catch (e) { statusLeft("引擎初始化失败：" + e.message); dialogAlert("错误", String(e.message || e)); showList(); cont.remove(); return; }
+      var entry = { id: vm.id, vm: vm, machine: machine, paused: false, restoring: wantsRestore, cont: cont, startTs: Date.now() };
+      try {
+        if (window.SpeakerAdapter) entry.speaker = new window.SpeakerAdapter(machine.bus);
+        state.speaker = entry.speaker || null;
+        applyMute();
+      } catch (e2) { statusLeft("音频初始化失败：" + e2); }
+      state.sessions[vm.id] = entry;
+      state.running = entry;
+      sbStart();
+      syncButtons();
+      machine.add_listener("screen-set-size", function () { requestAnimationFrame(fitScreen); });
+      machine.add_listener("emulator-ready", function () {
+        fitScreen();
+        if (wantsRestore) {
+          statusLeft("正在恢复上次的状态…");
+          idbGet("states", vm.id).then(function (buf) {
+            if (!buf) { machine.run(); statusLeft("虚拟机已启动（没有可恢复的状态）"); return; }
+            Promise.resolve(machine.restore_state(buf)).then(function () {
+              machine.run();
+              statusLeft("已恢复上次状态");
+            }).catch(function (err) {
+              machine.run();
+              statusLeft("状态恢复失败，直接引导：" + err);
+            });
+          }).catch(function () { machine.run(); });
+        } else {
+          statusLeft("虚拟机已启动");
+        }
+      });
+      machine.add_listener("emulator-stopped", function () { /* 暂停时 */ });
+      machine.add_listener("download-error", function (e) {
+        statusLeft("镜像下载失败：" + (e && e.file_name || ""));
+        dialogAlert("下载失败", "镜像下载失败：" + JSON.stringify(e));
+      });
+      state.running.vm = vm;
+      var anyOthers = Object.keys(state.sessions).length > 1;
+      focusSession(vm.id);
+      if (!anyOthers) sbStart();
+      fitScreen.lastSx = 0; fitScreen.lastSy = 0; fitScreen();
+      renderList();
+    });
+  }).catch(function (e) {
+    statusLeft("错误：" + (e.message || e));
+    dialogAlert("错误", String(e.message || e));
+    if (state.running) { var bad = state.running; delete state.sessions[bad.id]; if (bad.cont) bad.cont.remove(); }
+    state.running = null;
+    showList();
+    renderList(); syncButtons();
+  });
+}
+
+function pauseVM() {
+  var r = state.running; if (!r) return;
+  if (!r.paused) {
+    r.machine.stop(); r.paused = true; statusLeft("已暂停");
+    $("#v8-screen-state").textContent = "（已暂停）";
+  } else {
+    r.machine.run(); r.paused = false; statusLeft("运行中");
+    $("#v8-screen-state").textContent = "";
+  }
+  renderList(); syncButtons();
+}
+
+function resetVM() {
+  var r = state.running; if (!r) return;
+  try {
+    if (typeof r.machine.restart === "function") r.machine.restart();
+    else r.machine.reset();
+    statusLeft("已重启（硬复位）");
+  } catch (e) { statusLeft("重启失败：" + e.message); }
+}
+
+function stopVM() {
+  var r = state.running; if (!r) return;
+  var vm = state.vms.find(function (v) { return v.id === r.id; });
+  statusLeft("正在保存状态并关机…");
+  var finish = function () {
+    try { r.machine.destroy && r.machine.destroy(); } catch (e) {}
+    if (r.speaker) { try { r.speaker.destroy(); } catch (e) {} }
+    if (state.speaker === r.speaker) state.speaker = null;
+    sbStopTimer();
+    delete state.sessions[r.id];
+    if (r.cont) r.cont.remove();
+    var rest = Object.keys(state.sessions);
+    if (rest.length) { state.running = null; focusSession(rest[rest.length - 1]); statusLeft("已关闭「" + (vm && vm.name || "") + "」，「" + state.sessions[rest[rest.length - 1]].vm.name + "」仍在运行。"); }
+    else {
+      state.running = null;
+      showList(); renderList(); syncButtons();
+      statusLeft("虚拟机已关闭电源" + (vm && vm.hasSavedState ? "（已保存状态，下次启动恢复）" : ""));
+    }
+  };
+  try {
+    var flushP = Promise.all(Array.from(SPARSE_BUFFERS).map(function (b) { return b.flush(); }));
+    Promise.resolve(flushP).then(function () { return r.machine.save_state(); }).then(function (buf) {
+      if (buf && vm) {
+        idbSet("states", vm.id, buf).then(function () {
+          vm.hasSavedState = true; saveVMs(); finish();
+        }).catch(function (e) { finish(); });
+      } else finish();
+    }).catch(function (e) { finish(); });
+  } catch (e) { finish(); }
+}
+
+/* ---------------- 声音开关 ---------------- */
+function isMuted() {
+  try { return localStorage.getItem("nyabox.mute") === "1"; } catch (e) { return false; }
+}
+function applyMute() {
+  var btn = $("#v8-mute-btn");
+  if (btn) btn.textContent = isMuted() ? "声音：关" : "声音：开";
+  var sps = [];
+  if (state.speaker) sps.push(state.speaker);
+  Object.keys(state.sessions || {}).forEach(function (k) { if (state.sessions[k].speaker) sps.push(state.sessions[k].speaker); });
+  sps.forEach(function (sp) {
+    if (sp && sp.audio_context) {
+      if (isMuted()) { sp.audio_context.suspend().catch(function () {}); }
+      else { sp.audio_context.resume().catch(function () {}); }
+    }
+  });
+}
+function toggleMute() {
+  try { localStorage.setItem("nyabox.mute", isMuted() ? "0" : "1"); } catch (e) {}
+  applyMute();
+  statusLeft(isMuted() ? "已静音" : "已开启声音");
+}
+
+/* ---------------- 回滚缓冲 / 复制 / 粘贴 ---------------- */
+var SB = { timer: null, prev: [], stick: true };
+
+function sbScreenLines() {
+  var cont = state.running && state.running.cont ? state.running.cont : $("#v8-screen-container");
+  var scr = cont.getElementsByTagName("div")[0];
+  if (!scr) return [];
+  return (scr.innerText || "").replace(/\s+$/, "").split("\n");
+}
+
+function sbTick() {
+  if (!state.running) return;
+  var lines = sbScreenLines();
+  var prev = SB.prev;
+  if (prev.length) {
+    var k = 0;
+    for (var cand = prev.length; cand >= 1; cand--) {
+      var tail = prev.slice(prev.length - cand);
+      var head = lines.slice(0, cand);
+      var same = true;
+      for (var i = 0; i < cand; i++) { if (tail[i] !== head[i]) { same = false; break; } }
+      if (same) { k = prev.length - cand; break; }
+    }
+    if (k > 0) sbAppend(prev.slice(0, k));
+  }
+  SB.prev = lines;
+}
+
+function sbAppend(lines) {
+  if (!lines.length) return;
+  var el = $("#v8-scrollback");
+  el.classList.add("has-content");
+  var ls = (el.textContent + lines.join("\n") + "\n").split("\n");
+  if (ls.length > 500) ls = ls.slice(ls.length - 500);
+  el.textContent = ls.join("\n");
+  if (SB.stick) {
+    var body = $(".v8-screen-body");
+    body.scrollTop = body.scrollHeight;
+  }
+}
+
+function sbStart() {
+  var el = $("#v8-scrollback");
+  el.classList.remove("has-content");
+  el.textContent = "";
+  SB.prev = []; SB.stick = true;
+  sbStopTimer();
+  SB.timer = setInterval(sbTick, 250);
+}
+
+function sbStopTimer() {
+  if (SB.timer) { clearInterval(SB.timer); SB.timer = null; }
+}
+
+function sbScreenText() {
+  return $("#v8-scrollback").textContent + sbScreenLines().join("\n");
+}
+
+function vmCopyScreen() {
+  if (!state.running) return;
+  var text = sbScreenText();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function () { statusLeft("已复制屏幕文本"); },
+      function () { statusLeft("复制失败：浏览器拒绝了剪贴板访问"); });
+  } else {
+    statusLeft("复制失败：当前浏览器不支持剪贴板 API");
+  }
+}
+
+function vmPaste() {
+  var r = state.running;
+  if (!r || r.paused) return;
+  var sendText = function (t) {
+    if (!t) return;
+    var text = t.replace(/\r\n?|\n/g, "\r");
+    statusLeft("正在粘贴 " + text.length + " 个字符…");
+    Promise.resolve(r.machine.send_text(text, 8)).then(function () {
+      statusLeft("粘贴完成");
+    }).catch(function () { statusLeft("粘贴中断"); });
+  };
+  if (navigator.clipboard && navigator.clipboard.readText) {
+    navigator.clipboard.readText().then(sendText, function () {
+      // Firefox 常拒绝 readText：退回手动粘贴对话框
+      pasteDialog(r, sendText);
+    });
+  } else {
+    pasteDialog(r, sendText);
+  }
+}
+function pasteDialog(r, sendText) {
+  var d = dialogOpen(
+    "<h3>粘贴到虚拟机</h3>" +
+    "<p>浏览器未授权自动读取剪贴板。请点击下方输入框，按 <b>Ctrl+V</b> 粘贴内容：</p>" +
+    "<textarea id='vp-text' style='width:100%;height:120px'></textarea>" +
+    "<div class='v8-btnrow'><button class='v8-btn primary' data-send>发送</button><button class='v8-btn' data-cancel>取消</button></div>");
+  $("[data-cancel]", d).addEventListener("click", dialogClose);
+  $("[data-send]", d).addEventListener("click", function () {
+    var t = $("#vp-text", d).value;
+    dialogClose();
+    sendText(t);
+  });
+  var ta = $("#vp-text", d);
+  ta.focus();
+  ta.addEventListener("keydown", function (e) {
+    if (e.ctrlKey && e.key === "v") { /* 允许默认粘贴 */ }
+    if (e.key === "Enter" && e.ctrlKey) { $("[data-send]", d).click(); }
+  });
+}
+
+document.addEventListener("keydown", function (e) {
+  if (!state.running) return;
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === "v" || e.key === "V")) {
+    e.preventDefault();
+    vmPaste();
+  } else if (e.ctrlKey && e.shiftKey && !e.altKey && (e.key === "C" || e.key === "c")) {
+    e.preventDefault();
+    vmCopyScreen();
+  }
+});
+
+document.addEventListener("keydown", function (e) {
+  var t = e.target;
+  var typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+  var dlgOpen = document.querySelector("#v8-overlay").classList.contains("is-open");
+  if (typing || dlgOpen) return;
+  if (e.key === "F2") { var sv = selectedVM(); if (sv) { e.preventDefault(); openSettings(); } }
+  else if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === "a" || e.key === "A")) {
+    if (state.multiOrder.length) {
+      e.preventDefault();
+      state.multi = new Set(state.multiOrder);
+      updateMultiBar(); renderList();
+    }
+  }
+  else if (e.key === "Delete") { deleteVM(); }
+  else if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === "f" || e.key === "F")) { if (state.running) { e.preventDefault(); fullscreen(); } }
+});
+
+/* 用户上滚查看历史时暂停自动跟随，滚回底部恢复 */
+document.addEventListener("DOMContentLoaded", function () {
+  var body = $(".v8-screen-body");
+  if (!body) return;
+  body.addEventListener("scroll", function () {
+    SB.stick = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+  });
+});
+
+/* ---------------- 新建向导 ---------------- */
+function dialogOpen(html) {
+  $("#v8-dialog").innerHTML = html;
+  $("#v8-overlay").classList.add("is-open");
+  return $("#v8-dialog");
+}
+function dialogClose() { $("#v8-overlay").classList.remove("is-open"); $("#v8-dialog").innerHTML = ""; }
+function dialogAlert(title, msg) {
+  var d = dialogOpen("<h3>" + esc(title) + "</h3><p style='white-space:pre-line'>" + esc(msg) + "</p><div class='v8-btnrow'><button class='v8-btn primary' data-close>确定</button></div>");
+  $("[data-close]", d).addEventListener("click", dialogClose);
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+function wizardNew() {
+  var d = dialogOpen(
+    "<h3>新建虚拟机</h3>" +
+    "<div id='nw-page1'>" +
+    "<div class='v8-field'><label>操作系统</label><select id='nw-type'>" +
+    "<option value='freedos'>FreeDOS（软盘引导）</option>" +
+    "<option value='kolibri'>KolibriOS（软盘引导）</option>" +
+    "<option value='buildroot'>Linux (Buildroot)</option>" +
+    "<option value='alpine64'>Alpine Linux x86_64（64 位，光盘引导，ISO 约 61MB）</option>" +
+    "<option value='custom'>自定义镜像（软盘 / 光盘 / 硬盘）</option>" +
+    "</select></div>" +
+    "<div class='v8-field'><label>名称</label><input type='text' id='nw-name' value=''></div>" +
+    "<div class='v8-field' id='nw-custom-field' style='display:none'><label>镜像文件（.img / .iso / .vhd / .bin）</label><input type='file' id='nw-file'></div>" +
+    "<div class='v8-field' id='nw-custom-kind' style='display:none'><label>镜像类型</label><select id='nw-kind'><option value='fda'>软盘</option><option value='cd'>光盘 (CD-ROM)</option><option value='hda'>硬盘</option></select></div>" +
+    "</div>" +
+    "<div id='nw-page2' style='display:none'>" +
+    "<div class='v8-field'><label>内存(M)：<input type='number' id='nw-mem-num' min='16' max='8192' step='1' value='32' style='width:80px'> MB (16–8192)</label></div>" +
+    "<p id='nw-mem-hint' style='color:#404040;margin:2px 0 8px'></p>" +
+    "<div class='v8-field'><label>硬盘</label></div>" +
+    "<p id='nw-disk-hint' style='color:#404040;margin:2px 0 8px'></p>" +
+    "<div class='v8-field'><label><input type='radio' name='nw-disk' value='none' checked> 不要硬盘(O)</label></div>" +
+    "<div class='v8-field'><label><input type='radio' name='nw-disk' value='blank'> 新的空白磁盘(B)：<input type='number' id='nw-disk-size' min='8' max='512000' value='64' style='width:70px'> MB (8–512000)</label></div>" +
+    "<div class='v8-field'><label><input type='radio' name='nw-disk' value='image'> 已有映像(E)：<input type='file' id='nw-disk-file'></label><br>" +
+    "<label>或映像 URL：<input type='text' id='nw-disk-url' placeholder='http://…/disk.img' style='width:75%'></label></div>" +
+    "</div>" +
+    "<div class='v8-btnrow'><button class='v8-btn' data-back style='display:none'>&lt; 上一步(B)</button><button class='v8-btn primary' data-ok>下一步(N) &gt;</button><button class='v8-btn' data-cancel>取消</button></div>");
+  var typeSel = $("#nw-type", d), nameIn = $("#nw-name", d);
+  var cf = $("#nw-custom-field", d), ck = $("#nw-custom-kind", d), fileIn = $("#nw-file", d), kindSel = $("#nw-kind", d);
+  kindSel.addEventListener("change", function () {
+    if (typeSel.value === "custom" && kindSel.value === "hda") {
+      $("#nw-disk-hint", d).textContent = "第一步选的镜像类型是「硬盘」，它本身就是这台虚拟机的硬盘——这里直接选「不要硬盘」即可，启动时就会引导该镜像。仅当想再叠加第二块数据盘时才需要选「已有映像」或「空白磁盘」。";
+    }
+  });
+  fileIn.addEventListener("change", function () {
+    var f = fileIn.files && fileIn.files[0];
+    if (!f) return;
+    var n = f.name.toLowerCase();
+    var kind = /\.iso$/.test(n) ? "cd"
+      : /\.(ima|vfd|dsk|vfd)$/.test(n) || /\.img$/.test(n) && f.size <= 4 * 1048576 ? "fda"
+      : /\.(vhd|raw|vpc)$/.test(n) ? "hda" : null;
+    if (kind) kindSel.value = kind;
+    if (!nameIn.value.trim()) nameIn.value = f.name.replace(/\.[^.]+$/, "");
+  });
+  var page1 = $("#nw-page1", d), page2 = $("#nw-page2", d);
+  var backBtn = $("[data-back]", d), okBtn = $("[data-ok]", d);
+  var step = 1;
+  var NW_HINTS = {
+    freedos:  { mem: 32,  memText: "建议值：32 MB。DOS 需要的内存很少：32 MB 足够，运行大型 DOS 程序可调到 64 MB。",
+                diskText: "可选。想安装 FreeDOS 或在 C: 盘保存文件，可添加 32–64 MB 的空白磁盘（在虚拟机里先运行 FDISK，再 FORMAT C:）。建议大小：64 MB。", disk: 64,  diskOn: false },
+    kolibri:  { mem: 64,  memText: "建议值：64 MB。KolibriOS 非常小巧，32 MB 即可运行，64 MB 更流畅。",
+                diskText: "可选。KolibriOS 从软盘引导即可运行，无需硬盘。如需保存文件，可添加 8–32 MB 的空白磁盘。", disk: 32,  diskOn: false },
+    buildroot:{ mem: 128, memText: "建议值：128 MB。该 Linux 系统很小，64 MB 可运行，128 MB 更从容。",
+                diskText: "可选。想保存文件可添加 32–64 MB 的空白磁盘。建议大小：64 MB。", disk: 64,  diskOn: false },
+    alpine64: { mem: 512, memText: "建议值：512 MB。64 位 Linux 至少需要 256 MB；桌面发行版建议 1024 MB 以上。",
+                diskText: "可选。Alpine 可直接从光盘运行，无需硬盘；想安装到硬盘或保存文件，可添加 64–512 MB 的空白磁盘。", disk: 64, diskOn: false },
+    custom:   { mem: 32,  memText: "建议值：视镜像而定。DOS 类 32 MB 足够；Windows 98 约 128 MB；较新的 64 位系统建议 512 MB 以上，最多可设 8192 MB（超 3GB 自动启用 64 位内存引擎）。",
+                diskText: "可选。想安装操作系统或在 C: 盘保存文件，可添加 8–512 MB 的空白磁盘（在虚拟机里先运行 FDISK，再 FORMAT C:）。建议大小：64 MB。", disk: 64,  diskOn: false },
+
+  };
+  function nwApplyHint() {
+    var h = NW_HINTS[typeSel.value] || NW_HINTS.custom;
+    var memIn = $("#nw-mem-num", d);
+    if (!memIn.dataset.touched) memIn.value = String(h.mem);
+    var diskIn = $("#nw-disk-size", d);
+    if (!diskIn.dataset.touched) diskIn.value = String(h.disk);
+    var radios = d.querySelectorAll("input[name='nw-disk']");
+    var cur = d.querySelector("input[name='nw-disk']:checked");
+    var curMode = cur ? cur.value : "none";
+    if (!cur.dataset.touched) {
+      var want = h.diskOn ? "blank" : "none";
+      if (curMode !== want) radios.forEach(function (r) { if (r.value === want) r.checked = true; });
+    }
+    $("#nw-mem-hint", d).textContent = h.memText;
+    $("#nw-disk-hint", d).textContent = h.diskText;
+  }
+  [$("#nw-mem-num", d), $("#nw-disk-size", d)].forEach(function (inp) {
+    inp.addEventListener("input", function () { inp.dataset.touched = "1"; });
+  });
+  d.querySelectorAll("input[name='nw-disk']").forEach(function (r) {
+    r.addEventListener("change", function () { r.dataset.touched = "1"; });
+  });
+  typeSel.addEventListener("change", function () {
+    var on = typeSel.value === "custom";
+    cf.style.display = on ? "" : "none";
+    ck.style.display = on ? "" : "none";
+    if (NYA.PRESETS[typeSel.value]) {
+      nameIn.value = NYA.PRESETS[typeSel.value].name;
+    }
+    delete $("#nw-mem-num", d).dataset.touched;
+    delete $("#nw-disk-size", d).dataset.touched;
+    var cur = d.querySelector("input[name='nw-disk']:checked");
+    if (cur) delete cur.dataset.touched;
+    nwApplyHint();
+  });
+  nameIn.value = NYA.PRESETS[typeSel.value] ? NYA.PRESETS[typeSel.value].name : "我的虚拟机";
+  nwApplyHint();
+  $("[data-cancel]", d).addEventListener("click", dialogClose);
+  backBtn.addEventListener("click", function () {
+    step = 1;
+    page1.style.display = ""; page2.style.display = "none";
+    backBtn.style.display = "none";
+    okBtn.textContent = "下一步(N) >";
+  });
+  okBtn.addEventListener("click", function () {
+    if (step === 1) {
+      var type = typeSel.value;
+      if (type === "custom") {
+        var f0 = fileIn.files && fileIn.files[0];
+        if (!f0) { dialogAlert("提示", "请选择一个镜像文件。"); return; }
+      }
+      step = 2;
+      page1.style.display = "none"; page2.style.display = "";
+      backBtn.style.display = "";
+      okBtn.textContent = "创建";
+      return;
+    }
+    var mem = parseInt($("#nw-mem-num", d).value, 10);
+    if (!(mem >= 16 && mem <= 8192)) { dialogAlert("提示", "内存大小必须在 16–8192 MB 之间。超过 3GB 时会自动换用 64 位内存引擎。"); return; }
+    var vm = {
+      id: uid(), type: typeSel.value,
+      name: (nameIn.value || "未命名").trim() || "未命名",
+      memMB: mem,
+      created: Date.now()
+    };
+    if (NYA.PRESETS[typeSel.value] && NYA.PRESETS[typeSel.value].bootOrder) vm.bootOrder = NYA.PRESETS[typeSel.value].bootOrder;
+    if (vm.type === "custom") {
+      var f = fileIn.files && fileIn.files[0];
+      if (!f) { dialogAlert("提示", "请选择一个镜像文件。"); return; }
+      vm.customKind = kindSel.value;
+      vm.name = vm.name || f.name;
+      vm.pendingFile = f;
+    }
+    var diskMode = (function () {
+      var r = d.querySelector("input[name='nw-disk']:checked");
+      return r ? r.value : "none";
+    })();
+    if (diskMode === "blank") {
+      var mb = parseInt($("#nw-disk-size", d).value, 10);
+      if (!(mb >= 8 && mb <= 512000)) { dialogAlert("提示", "空白磁盘大小必须在 8–512000 MB 之间。超过 256MB 的磁盘使用稀疏存储，按需占用空间。"); return; }
+      vm.pendingBlankMB = mb;
+    } else if (diskMode === "image") {
+      var df = $("#nw-disk-file", d).files && $("#nw-disk-file", d).files[0];
+      var durl = ($("#nw-disk-url", d).value || "").trim();
+      var secondSlot = (typeSel.value === "custom" && kindSel.value === "hda");
+      if (!df && durl) { if (secondSlot) vm.hdbUrl = durl; else vm.hdaUrl = durl; }
+      else if (!df) { dialogAlert("提示", "选择了“已有映像”但还没有选文件或填 URL，请选择硬盘映像或改回“不要硬盘”。"); return; }
+      else vm.pendingDiskFile = df;
+    }
+    state.vms.push(vm);
+    saveVMs();
+    selectVM(vm.id);
+    dialogClose();
+    var after = function () {
+      if (vm.pendingBlankMB) {
+        if (vm.pendingBlankMB > 256) {
+          vm.sparseHdaMB = vm.pendingBlankMB;
+          delete vm.pendingBlankMB;
+          vm.hdaKey = true;
+          saveVMs();
+          statusLeft("空白磁盘已就绪（" + vm.sparseHdaMB + " MB，稀疏存储，按需占用磁盘空间）。启动后在虚拟机里运行 FDISK / FORMAT C: 即可使用。");
+        } else {
+          statusLeft("正在创建 " + vm.pendingBlankMB + " MB 空白磁盘…");
+          idbSet("files", vm.id + ":hda", new ArrayBuffer(vm.pendingBlankMB * 1048576)).then(function () {
+            vm.hdaKey = true; delete vm.pendingBlankMB; saveVMs();
+            statusLeft("空白磁盘已创建，启动后在虚拟机里运行 FDISK / FORMAT C: 即可使用。");
+          }).catch(function (e) { dialogAlert("错误", "创建空白磁盘失败：" + e); });
+        }
+      }
+      if (vm.pendingDiskFile) {
+        var diskKey = (vm.type === "custom" && vm.customKind === "hda") ? "hdb" : "hda";
+        statusLeft("正在导入" + (diskKey === "hdb" ? "第二硬盘" : "硬盘") + "映像…");
+        var fr2 = new FileReader();
+        fr2.onload = function () {
+          idbSet("files", vm.id + ":" + diskKey, fr2.result).then(function () {
+            vm[diskKey + "Key"] = true; delete vm.pendingDiskFile; saveVMs();
+            statusLeft((diskKey === "hdb" ? "第二硬盘" : "硬盘") + "映像已导入。");
+          });
+        };
+        fr2.readAsArrayBuffer(vm.pendingDiskFile);
+      }
+    };
+    if (vm.pendingFile) {
+      statusLeft("正在导入镜像文件…");
+      var fr = new FileReader();
+      fr.onload = function () {
+        idbSet("files", vm.id, fr.result).then(function () {
+          vm.customFileKey = vm.id; delete vm.pendingFile; saveVMs();
+          statusLeft("镜像已导入，双击图标即可启动。");
+          after();
+        });
+      };
+      fr.readAsArrayBuffer(vm.pendingFile);
+    } else after();
+  });
+}
+
+/* ---------------- 设置 ---------------- */
+function openSettings() {
+  var vm = selectedVM(); if (!vm) return;
+  var type = NYA.IMAGES[vm.type] || {};
+  var d = dialogOpen(
+    "<h3 class='v8-set-title'>" + esc(vm.name) + " 设置</h3>" +
+    "<div class='v8-tabs'>" +
+      "<button class='v8-tab is-active' data-tab='general'>常规</button>" +
+      "<button class='v8-tab' data-tab='system'>系统</button>" +
+      "<button class='v8-tab' data-tab='storage'>存储</button>" +
+    "</div>" +
+    "<div class='v8-tabpage' id='tp-general'>" +
+      "<div class='v8-field'><label>名称(N)：</label><input type='text' id='st-name' value='" + esc(vm.name) + "' style='width:100%'></div>" +
+      "<div class='v8-field'><label>操作系统：</label><span>" + esc((NYA.PRESETS[vm.type] || {}).name || "自定义镜像") + "</span></div>" +
+      "<div class='v8-field'><label>备注(O)：</label><textarea id='st-notes' style='width:100%;height:56px'>" + esc(vm.notes || "") + "</textarea>" +
+      "<span class='v8-hint'>可选：任何要记下的内容，例如装了什么、密码等。</span></div>" +
+      "<div class='v8-field v8-stats'>" +
+        "<div>已写入的磁盘：<span id='st-diskwritten'>…</span></div>" +
+        "<div>保存的状态：<span id='st-statesize'>…</span></div>" +
+        "<div>自有映像：<span id='st-imagesize'>…</span></div>" +
+        "<div>合计：<span id='st-total'>…</span></div>" +
+        "<div>已用存储：<span id='st-quota'>…</span></div>" +
+        "<div class='v8-quota-bar'><div class='v8-quota-fill' id='st-quota-bar'></div></div>" +
+      "</div>" +
+    "</div>" +
+    "<div class='v8-tabpage' id='tp-system' style='display:none'>" +
+      "<div class='v8-field'><label>内存(M)：</label><input type='number' id='st-mem' min='16' max='8192' step='1' value='" + (vm.memMB || 64) + "' style='width:80px'> MB (16–8192)" +
+      "<div class='v8-hint'>建议值：视客户机而定。DOS 类 32 MB 足够；Windows 98 约 128 MB；64 位 Linux 建议 512 MB 以上，最多 8192 MB（超 3GB 自动启用 64 位内存引擎）。</div></div>" +
+      "<div class='v8-field'><label>启动顺序(B)：</label><select id='st-boot'>" + bootOrderOptions(vm) + "</select>" +
+      "<div class='v8-hint'>建议：默认。要从光盘安装系统，把光盘放第一位；装好后再改回硬盘优先。</div></div>" +
+      "<div class='v8-field'><label>画面缩放：</label><select id='st-scale'>" +
+        "<option value='fit'" + ((vm.scaleMode || "fit") === "fit" ? " selected" : "") + ">自适应（等比填满窗口）</option>" +
+        "<option value='fill'" + (vm.scaleMode === "fill" ? " selected" : "") + ">拉伸填满（不保持比例）</option>" +
+        "<option value='1'" + (vm.scaleMode === "1" ? " selected" : "") + ">1:1（原始大小）</option>" +
+      "</select></div>" +
+      "<div class='v8-field'><label>显存：</label><span>8 MB</span></div>" +
+      "<div class='v8-field'><label>网络(N)：</label><select id='st-net'>" +
+        "<option value='off'" + (!vm.netRelay ? " selected" : "") + ">关闭</option>" +
+        "<option value='public'" + (vm.netRelay === "wisps://wisp.mercurywork.shop/" ? " selected" : "") + ">公共中继（实验性）</option>" +
+        "<option value='custom'" + (vm.netRelay && vm.netRelay !== "wisps://wisp.mercurywork.shop/" ? " selected" : "") + ">自定义中继…</option>" +
+      "</select>" +
+      "<input type='text' id='st-net-url' style='width:60%;display:" + (vm.netRelay && vm.netRelay !== "wisps://wisp.mercurywork.shop/" ? "" : "none") + "' value='" + esc(vm.netRelay && vm.netRelay !== "wisps://wisp.mercurywork.shop/" ? vm.netRelay : "") + "' placeholder='wss:// 或 wisp:// 中继地址'>" +
+      "<div class='v8-hint'>实验性：通过 WebSocket/Wisp 中继转发虚拟机的网卡流量（NE2000 网卡）。客户机里用 DHCP 自动获取 IP（Linux 默认支持；DOS 需 mTCP 等驱动）。选「公共中继」用公共 Wisp 服务器，流量经对方转发，勿传敏感数据。重启虚拟机后生效。</div></div>" +
+    "</div>" +
+    "<div class='v8-tabpage' id='tp-storage' style='display:none'>" +
+      "<div class='v8-field'><label>硬盘</label>" +
+        "<div><label><input type='radio' name='st-hd' value='none'" + (!vm.hdaKey && !vm.hdaUrl ? " checked" : "") + "> 不要硬盘(O)</label></div>" +
+        "<div><label><input type='radio' name='st-hd' value='blank'" + (vm.sparseHdaMB ? " checked" : "") + "> 新的空白磁盘(B)：</label><input type='number' id='st-hd-size' min='8' max='512000' value='" + (vm.sparseHdaMB || 64) + "' style='width:80px'> MB (8–512000，超 256MB 稀疏存储)</div>" +
+        "<div><label><input type='radio' name='st-hd' value='image'" + ((vm.hdaUrl && !vm.sparseHdaMB) || (vm.hdaKey && !vm.sparseHdaMB) ? " checked" : "") + "> 已有映像(E)：</label><span id='st-hd-cur'>" + (vm.hdaUrl ? esc(shortUrl(vm.hdaUrl)) : vm.hdaKey ? "（已导入到本机的硬盘映像）" : "无") + "</span>" +
+        "<button class='v8-btn' id='st-hd-browse'>浏览…</button><input type='file' id='st-hd-file' style='display:none'></div>" +
+      "</div>" +
+      "<div class='v8-field'><label>第二硬盘(2)：</label><input type='text' id='st-hdb-url' style='width:60%' value='" + esc(vm.hdbUrl || "") + "' placeholder='无 — 填 .img URL 或点浏览（数据盘，不会用于引导）'> <span id='st-hdb-cur' style='color:#404040'>" + (vm.hdbKey ? "（已导入到本机的第二硬盘映像）" : "") + "</span>" +
+        "<button class='v8-btn' id='st-hdb-browse'>浏览…</button><input type='file' id='st-hdb-file' accept='.img,.vhd,.raw,.bin' style='display:none'> " +
+        "<button class='v8-btn' id='st-hdb-del'>删除</button></div>" +
+      "<div class='v8-field'><label>光驱(O)：</label><input type='text' id='st-cd-url' style='width:70%' value='" + esc(vm.cdUrl || "") + "' placeholder='无 — 填 .iso URL 或点浏览'> " +
+        "<button class='v8-btn' id='st-cd-browse'>浏览…</button><input type='file' id='st-cd-file' accept='.iso,.bin' style='display:none'> " +
+        "<button class='v8-btn' id='st-cd-del'>删除</button></div>" +
+      "<div class='v8-field'><label>软盘(F)：</label><input type='text' id='st-fda-url' style='width:70%' value='" + esc(vm.fdaUrl || "") + "' placeholder='" + (type.kind === "fda" ? "（内置 " + esc(shortUrl(type.url)) + "）" : "无") + "'> " +
+        "<button class='v8-btn' id='st-fda-browse'>浏览…</button><input type='file' id='st-fda-file' accept='.img,.ima,.vfd,.dsk' style='display:none'> " +
+        "<button class='v8-btn' id='st-fda-del'>删除</button></div>" +
+      "<span class='v8-hint'>关闭电源或挂起时，虚拟机写入硬盘和软盘的内容会为它保存下来；映像文件本身不会被修改。光驱/软驱选「删除」表示弹出（内置盘也会断开）。</span>" +
+    "</div>" +
+    "<div class='v8-btnrow'><button class='v8-btn primary' data-ok>确定</button><button class='v8-btn' data-cancel>取消</button><button class='v8-btn' data-apply>应用(A)</button></div>");
+
+  var pendingHdFile = null, pendingFdaFile = null, pendingCdFile = null;
+  var fdaChanged = false, cdChanged = false, fdaFile = null, cdFile = null;
+
+  // 页签切换
+  $$(".v8-tab", d).forEach(function (t) {
+    t.addEventListener("click", function () {
+      $$(".v8-tab", d).forEach(function (x) { x.classList.remove("is-active"); });
+      t.classList.add("is-active");
+      ["general", "system", "storage"].forEach(function (n) {
+        $("#tp-" + n, d).style.display = (n === t.dataset.tab) ? "" : "none";
+      });
+    });
+  });
+
+  function markChange(input, fileRef) { input.dataset.set = "1"; }
+
+  var fdaUrl = $("#st-fda-url", d), cdUrl = $("#st-cd-url", d), hdbUrl = $("#st-hdb-url", d);
+  var pendingHdbFile = null, hdbChanged = false, hdbFile = null;
+  fdaUrl.addEventListener("change", function () { fdaChanged = true; });
+  cdUrl.addEventListener("change", function () { cdChanged = true; });
+  hdbUrl.addEventListener("change", function () { hdbChanged = true; });
+  $("#st-hdb-browse", d).addEventListener("click", function () { $("#st-hdb-file", d).click(); });
+  $("#st-hdb-file", d).addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    hdbFile = f; hdbChanged = true;
+    hdbUrl.value = f.name;
+    var cur = $("#st-hdb-cur", d); if (cur) cur.textContent = "（已选择：" + f.name + "，确定后导入）";
+  });
+  $("#st-hdb-del", d).addEventListener("click", function () {
+    if (vm.hdbKey) { idbDel("files", vm.id + ":hdb").catch(function () {}); }
+    hdbUrl.value = ""; hdbChanged = true;
+    var cur = $("#st-hdb-cur", d); if (cur) cur.textContent = "";
+    statusLeft("第二硬盘已移除（确定后生效）");
+  });
+
+  $("#st-hd-browse", d).addEventListener("click", function () { $("#st-hd-file", d).click(); });
+  $("#st-hd-file", d).addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    pendingHdFile = f;
+    $("#st-hd-cur", d).textContent = f.name;
+    d.querySelector("input[name='st-hd'][value='image']").checked = true;
+  });
+  $("#st-cd-browse", d).addEventListener("click", function () { $("#st-cd-file", d).click(); });
+  $("#st-cd-file", d).addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    cdFile = f; cdChanged = true;
+    cdUrl.value = f.name;
+  });
+  $("#st-fda-browse", d).addEventListener("click", function () { $("#st-fda-file", d).click(); });
+  $("#st-fda-file", d).addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    fdaFile = f; fdaChanged = true;
+    fdaUrl.value = f.name;
+  });
+  $("#st-cd-del", d).addEventListener("click", function () { cdUrl.value = ""; cdChanged = true; vm.cdEjected = true; saveVMs(); statusLeft("光盘已弹出（确定后生效）"); });
+  var netSel = $("#st-net", d), netUrl = $("#st-net-url", d);
+  netSel.addEventListener("change", function () {
+    netUrl.style.display = netSel.value === "custom" ? "" : "none";
+  });
+  $("#st-fda-del", d).addEventListener("click", function () { fdaUrl.value = ""; fdaChanged = true; vm.fdaEjected = true; saveVMs(); statusLeft("软盘已弹出（确定后生效）"); });
+
+  function importFile(f, cb) {
+    var fr = new FileReader();
+    fr.onload = function () { cb(fr.result); };
+    fr.readAsArrayBuffer(f);
+  }
+  function clearHda() {
+    if (vm.hdaKey) { idbDel("files", vm.id + ":hda").catch(function () {}); idbDelChunks(vm.id + ":hda").catch(function () {}); }
+    delete vm.hdaKey; delete vm.sparseHdaMB; delete vm.hdaUrl; delete vm.pendingBlankMB;
+  }
+  function apply() {
+    vm.name = ($("#st-name", d).value.trim() || vm.name);
+    vm.notes = $("#st-notes", d).value;
+    var mem = parseInt($("#st-mem", d).value, 10);
+    if (!(mem >= 16 && mem <= 8192)) { dialogAlert("提示", "内存大小必须在 16–8192 MB 之间。"); return false; }
+    vm.memMB = mem;
+    vm.bootOrder = parseInt($("#st-boot", d).value, 10) || vm.bootOrder;
+    vm.scaleMode = $("#st-scale", d).value;
+    // 网络
+    var netMode = netSel.value;
+    if (netMode === "off") delete vm.netRelay;
+    else if (netMode === "public") vm.netRelay = "wisps://wisp.mercurywork.shop/";
+    else {
+      var nu = netUrl.value.trim();
+      if (!/^(ws|wss|wisp|wisps):\/\//.test(nu)) { dialogAlert("提示", "自定义中继地址必须以 ws://、wss://、wisp:// 或 wisps:// 开头。"); return false; }
+      vm.netRelay = nu;
+    }
+    // 硬盘
+    var hd = d.querySelector("input[name='st-hd']:checked");
+    var hdMode = hd ? hd.value : "keep";
+    if (hdMode === "none") clearHda();
+    else if (hdMode === "blank") {
+      var mb = parseInt($("#st-hd-size", d).value, 10) || 0;
+      if (!(mb >= 8 && mb <= 512000)) { dialogAlert("提示", "空白磁盘大小必须在 8–512000 MB 之间。"); return false; }
+      if (mb !== vm.sparseHdaMB) {
+        clearHda();
+        if (mb > 256) { vm.sparseHdaMB = mb; vm.hdaKey = true; }
+        else {
+          vm.hdaKey = true;
+          idbSet("files", vm.id + ":hda", new ArrayBuffer(mb * 1048576)).catch(function (e) { dialogAlert("错误", "创建空白磁盘失败：" + e); });
+        }
+      }
+    }
+    else if (hdMode === "image" && pendingHdFile) {
+      clearHda();
+      var f0 = pendingHdFile;
+      importFile(f0, function (buf) {
+        idbSet("files", vm.id + ":hda", buf).then(function () {
+          vm.hdaKey = true; saveVMs(); renderDetails();
+          statusLeft("硬盘映像已导入。");
+        });
+      });
+    }
+    // 软盘 / 光驱
+    if (fdaChanged) {
+      if (fdaFile) {
+        importFile(fdaFile, function (buf) {
+          idbSet("files", vm.id + ":fda", buf).then(function () {
+            vm.fdaKey = true; vm.fdaUrl = undefined; vm.fdaEjected = false; saveVMs(); renderDetails();
+          });
+        });
+      } else {
+        vm.fdaUrl = fdaUrl.value.trim() || undefined;
+        vm.fdaEjected = !vm.fdaUrl;
+      }
+    }
+    if (cdChanged) {
+      if (cdFile) {
+        importFile(cdFile, function (buf) {
+          idbSet("files", vm.id + ":cd", buf).then(function () {
+            vm.cdKey = true; vm.cdUrl = undefined; vm.cdEjected = false; saveVMs(); renderDetails();
+          });
+        });
+      } else {
+        vm.cdUrl = cdUrl.value.trim() || undefined;
+        vm.cdEjected = !vm.cdUrl;
+      }
+    }
+    if (hdbChanged) {
+      if (hdbFile) {
+        importFile(hdbFile, function (buf) {
+          idbSet("files", vm.id + ":hdb", buf).then(function () {
+            vm.hdbKey = true; vm.hdbUrl = undefined; saveVMs(); renderDetails();
+          });
+        });
+      } else {
+        delete vm.hdbKey;
+        vm.hdbUrl = hdbUrl.value.trim() || undefined;
+      }
+    }
+    saveVMs(); renderList(); renderDetails();
+    var title = d.querySelector(".v8-set-title");
+    if (title) title.textContent = vm.name + " 设置";
+    fillStats(vm);
+    fitScreen.lastSx = 0; fitScreen.lastSy = 0; fitScreen();
+    statusLeft("设置已保存");
+    return true;
+  }
+  $("[data-ok]", d).addEventListener("click", function () { if (apply()) dialogClose(); });
+  $("[data-cancel]", d).addEventListener("click", dialogClose);
+  $("[data-apply]", d).addEventListener("click", function () { apply(); });
+
+  fillStats(vm);
+}
+function bootOrderOptions(vm) {
+  var v = vm.bootOrder || ((NYA.PRESETS[vm.type] || {}).bootOrder) || 0x213, names = { 1: "软盘", 2: "硬盘", 3: "光盘" }, cur = [];
+  for (var i = 0; i < 4; i++) { var n = (v >> (4 * i)) & 0xF; if (n && names[n]) cur.push(names[n]); }
+  var nib = { "软盘": 1, "硬盘": 2, "光盘": 3 };
+  var orders = [
+    ["软盘", "硬盘", "光盘"], ["软盘", "光盘", "硬盘"],
+    ["硬盘", "软盘", "光盘"], ["硬盘", "光盘", "软盘"],
+    ["光盘", "软盘", "硬盘"], ["光盘", "硬盘", "软盘"]
+  ];
+  return orders.map(function (o) {
+    var val = o.reduce(function (acc, nm, idx) { return acc | (nib[nm] << (4 * idx)); }, 0);
+    return "<option value='" + val + "'" + (o.join("") === cur.join("") ? " selected" : "") + ">" + o.join("、") + "</option>";
+  }).join("");
+}
+function fmtBytes(b) {
+  if (!b) return "0 字节";
+  if (b < 1024 * 1024) return b + " 字节";
+  if (b < 1024 * 1024 * 1024) return (b / 1048576).toFixed(1) + " MB";
+  return (b / 1073741824).toFixed(2) + " GB";
+}
+function fillStats(vm) {
+  function size(st) { return st ? (st.byteLength || st.size || 0) : 0; }
+  Promise.all([
+    idbGet("states", vm.id).then(size).catch(function () { return 0; }),
+    idbGet("files", vm.id).then(size).catch(function () { return 0; }),
+    idbGet("files", vm.id + ":fda").then(size).catch(function () { return 0; }),
+    idbGet("files", vm.id + ":cd").then(size).catch(function () { return 0; }),
+    idbGet("files", vm.id + ":hda").then(size).catch(function () { return 0; }),
+    vm.sparseHdaMB ? idbCountChunks(vm.id + ":hda").catch(function () { return 0; }) : Promise.resolve(0)
+  ]).then(function (vals) {
+    var stateSize = vals[0];
+    var images = vals[1] + vals[2] + vals[3] + vals[4];
+    var total = images + stateSize;
+    var el1 = $("#st-statesize"); if (el1) el1.textContent = fmtBytes(stateSize);
+    var el2 = $("#st-imagesize"); if (el2) el2.textContent = fmtBytes(images);
+    var el3 = $("#st-total"); if (el3) el3.textContent = fmtBytes(total);
+    var el0 = $("#st-diskwritten");
+    if (el0) el0.textContent = vm.sparseHdaMB ? fmtBytes(vals[5] * 1048576) + "（稀疏 " + vals[5] + " 块）" : (vals[4] ? fmtBytes(vals[4]) : "0 字节");
+  });
+  if (navigator.storage && navigator.storage.estimate) {
+    navigator.storage.estimate().then(function (e) {
+      var el = $("#st-quota");
+      if (el) el.textContent = fmtBytes(e.usage || 0) + " / " + fmtBytes(e.quota || 0);
+      var bar = $("#st-quota-bar");
+      if (bar) {
+        var pct = e.quota ? Math.min(100, (e.usage || 0) / e.quota * 100) : 0;
+        bar.style.width = pct.toFixed(1) + "%";
+        bar.style.background = pct > 85 ? "#c00000" : pct > 60 ? "#b06000" : "#0a8a0a";
+      }
+    }).catch(function () {
+      var el = $("#st-quota");
+      if (el) el.textContent = "不可用";
+    });
+  } else {
+    var elq = $("#st-quota"); if (elq) elq.textContent = "不可用";
+  }
+}
+function idbAllChunks(prefix) {
+  return idbOpen().then(function (db) {
+    return new Promise(function (res, rej) {
+      var out = [];
+      var tx = db.transaction("chunks");
+      var cur = tx.objectStore("chunks").openCursor(IDBKeyRange.bound(prefix + "@", prefix + "@\uffff"));
+      cur.onsuccess = function () {
+        var c = cur.result;
+        if (!c) { res(out); return; }
+        out.push({ i: parseInt(c.key.split("@")[1], 10) || 0, data: c.value });
+        c.continue();
+      };
+      cur.onerror = function () { rej(cur.error); };
+    });
+  });
+}
+function idbCountChunks(prefix) {
+  return idbOpen().then(function (db) {
+    return new Promise(function (res, rej) {
+      var tx = db.transaction("chunks");
+      var rq = tx.objectStore("chunks").count(IDBKeyRange.bound(prefix + "@", prefix + "@\uffff"));
+      rq.onsuccess = function () { res(rq.result); }; rq.onerror = function () { rej(rq.error); };
+    });
+  });
+}
+
+/* ---------------- 克隆 / 删除 / 导出 ---------------- */
+function cloneVM() {
+  var vm = selectedVM(); if (!vm) return;
+  var copy = JSON.parse(JSON.stringify(vm));
+  copy.id = uid(); copy.name = vm.name + " 副本"; copy.created = Date.now(); copy.hasSavedState = false;
+  state.vms.push(copy); saveVMs(); selectVM(copy.id); statusLeft("已克隆为“" + copy.name + "”");
+}
+function deleteVM() {
+  var vm = selectedVM(); if (!vm) return;
+  if (state.sessions[vm.id]) { statusLeft("这台虚拟机正在运行，请先关闭电源再删除。"); return; }
+  var d = dialogOpen("<h3>删除虚拟机</h3><p>确定删除“" + esc(vm.name) + "”？已保存的状态也会一并删除。</p>" +
+    "<div class='v8-btnrow'><button class='v8-btn' data-cancel>取消</button><button class='v8-btn primary' data-ok>删除</button></div>");
+  $("[data-cancel]", d).addEventListener("click", dialogClose);
+  $("[data-ok]", d).addEventListener("click", function () {
+    idbDel("states", vm.id).catch(function () {});
+    idbDel("files", vm.customFileKey || vm.id).catch(function () {});
+    ["fda", "cd", "hda", "hdb"].forEach(function (kind) { idbDel("files", vm.id + ":" + kind).catch(function () {}); });
+    idbDelChunks(vm.id + ":hda").catch(function () {});
+    state.vms = state.vms.filter(function (v) { return v.id !== vm.id; });
+    if (state.selected === vm.id) state.selected = null;
+    saveVMs(); dialogClose(); renderList(); syncButtons(); statusLeft("已删除");
+  });
+}
+function exportState() {
+  var r = state.running; if (!r) return;
+  Promise.resolve(r.machine.save_state()).then(function (buf) {
+    if (!buf) { dialogAlert("导出失败", "未知错误"); return; }
+    var blob = new Blob([buf], { type: "application/octet-stream" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    var vm = state.vms.find(function (v) { return v.id === r.id; });
+    a.download = (vm ? vm.name : "vm") + ".v86state.bin";
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+    statusLeft("状态已导出");
+  }).catch(function (err) {
+    dialogAlert("导出失败", String(err));
+  });
+}
+
+function importState() {
+  var r = state.running; if (!r) return;
+  if (r.paused) { dialogAlert("提示", "虚拟机处于暂停状态，请先点「暂停/继续」恢复运行再导入状态。"); return; }
+  var vm = state.vms.find(function (v) { return v.id === r.id; });
+  var d = dialogOpen(
+    "<h3>导入状态（.v86state.bin）</h3>" +
+    "<p>将把之前导出的状态快照恢复到正在运行的「" + esc(vm ? vm.name : "虚拟机") + "」上，当前内存里的内容会被覆盖。</p>" +
+    "<div class='v8-field'><label>选择状态文件</label><input type='file' id='is-file' accept='.bin,.v86state,.v86state.bin'></div>" +
+    "<div class='v8-btnrow'><button class='v8-btn' data-cancel>取消</button><button class='v8-btn primary' data-ok>导入</button></div>");
+  $("[data-cancel]", d).addEventListener("click", dialogClose);
+  $("[data-ok]", d).addEventListener("click", function () {
+    var f = $("#is-file", d).files && $("#is-file", d).files[0];
+    if (!f) { dialogAlert("提示", "请选择一个状态文件。"); return; }
+    statusLeft("正在导入状态快照…");
+    var fr = new FileReader();
+    fr.onload = function () {
+      Promise.resolve(r.machine.restore_state(fr.result)).then(function () {
+        r.machine.run();
+        r.paused = false;
+        $("#v8-screen-state").textContent = "";
+        renderList(); syncButtons();
+        dialogClose();
+        statusLeft("状态已导入并恢复");
+      }).catch(function (err) {
+        statusLeft("状态导入失败");
+        dialogAlert("导入失败", String(err && err.message || err) + "\n\n状态文件只能恢复到配置相同的虚拟机上（同样的镜像和内存大小）。");
+      });
+    };
+    fr.onerror = function () { statusLeft("状态导入失败"); dialogAlert("导入失败", "读取文件失败。"); };
+    fr.readAsArrayBuffer(f);
+  });
+}
+
+/* ---------------- 全屏 ---------------- */
+// 画面缩放：按设置的缩放模式适配窗口
+function fitScreen() {
+  var r = state.running; if (!r || !r.machine) return;
+  var body = $(".v8-screen-body"), cont = r.cont || $("#v8-screen-container");
+  if (!body || !cont) return;
+  var canvas = cont.getElementsByTagName("canvas")[0];
+  var text = cont.getElementsByTagName("div")[0];
+  var natW, natH, isText = false;
+  if (canvas && canvas.style.display !== "none" && canvas.width) {
+    natW = canvas.width; natH = canvas.height;
+  } else if (text) {
+    isText = true;
+    // 文字模式：块级 div 占满容器宽度，需要临时按内容宽度测量真实尺寸
+    text.style.width = "max-content";
+    natW = text.offsetWidth; natH = text.offsetHeight;
+    text.style.width = "";
+  }
+  if (!natW || !natH) return;
+  var sx = body.clientWidth / natW, sy = body.clientHeight / natH;
+  var mode = (r.vm && r.vm.scaleMode) || "fit";
+  if (mode === "1") { sx = 1; sy = 1; }
+  else if (mode === "fill") { /* 拉伸填满：sx/sy 各自取满 */ }
+  else { var s = Math.min(sx, sy); sx = sy = s; }
+  if (!isFinite(sx) || !isFinite(sy) || sx <= 0 || sy <= 0) { sx = sy = 1; }
+  sx = Math.max(0.1, Math.min(sx, 20)); sy = Math.max(0.1, Math.min(sy, 20));
+  if (Math.abs(sx - (fitScreen.lastSx || 0)) < 0.0005 && Math.abs(sy - (fitScreen.lastSy || 0)) < 0.0005) return;
+  fitScreen.lastSx = sx; fitScreen.lastSy = sy;
+  try { r.machine.screen_set_scale(sx, sy); } catch (e) {}
+}
+window.addEventListener("resize", fitScreen);
+document.addEventListener("fullscreenchange", function () { setTimeout(fitScreen, 80); });
+
+function fullscreen() {
+  if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  var target = $("#v8-screen");
+  var pfs = target.requestFullscreen ? target.requestFullscreen() : document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen() : null;
+  if (pfs && pfs.catch) pfs.catch(function (e) { statusLeft("无法进入全屏：" + e); });
+}
+
+/* ---------------- 从 URL 导入虚拟机并启动 ---------------- */
+function importURL() {
+  var d = dialogOpen(
+    "<h3>从 URL 导入虚拟机</h3>" +
+    "<div class='v8-field'><label>镜像 URL 或 机型配置(JSON) URL</label><input type='text' id='iu-url' placeholder='https://…/image.iso 或 https://…/alpine-virt.json'></div>" +
+    "<div class='v8-field'><label>设备类型（仅镜像导入时；自动识别则按扩展名判断）</label><select id='iu-kind'>" +
+      "<option value='auto'>自动识别</option><option value='cd'>光盘</option><option value='fda'>软盘</option><option value='hda'>硬盘</option>" +
+    "</select></div>" +
+    "<p style='color:#404040'>支持两种：① 直接给镜像 URL（.iso/.img/.vhd…）；② 给 v86 机型档案 JSON（如 https://portlandhodl.github.io/v86_64/profiles/alpine-virt.json）。远端主机需允许跨域（CORS），否则请先把镜像放到本机 images 目录。</p>" +
+    "<div class='v8-btnrow'><button class='v8-btn' data-cancel>取消</button><button class='v8-btn primary' data-ok>导入并启动</button></div>");
+  $("[data-cancel]", d).addEventListener("click", dialogClose);
+  $("[data-ok]", d).addEventListener("click", function () {
+    var url = $("#iu-url", d).value.trim();
+    var kind = $("#iu-kind", d).value;
+    if (!url) { dialogAlert("提示", "请输入 URL。"); return; }
+    dialogClose();
+    statusLeft("正在从 URL 导入虚拟机…");
+    var p = url.toLowerCase();
+    if (/\.json(\?|#|$)/.test(p)) { importProfile(url); return; }
+    if (kind === "auto") {
+      kind = /\.iso(\?|#|$)/.test(p) ? "cd"
+        : /\.(img|ima|vfd|dsk)(\?|#|$)/.test(p) ? "fda"
+        : /\.(vhd|raw|vpc)(\?|#|$)/.test(p) ? "hda" : "cd";
+    }
+    var name = decodeURIComponent(url.split("?")[0].split("/").pop() || "URL 虚拟机").replace(/\.[^.]+$/, "");
+    createURLVM(kind, url, name);
+  });
+
+  function createURLVM(kind, url, name) {
+    if (state.running) { statusLeft("已有虚拟机在运行，请先关闭电源。"); return; }
+    var vm = { id: uid(), type: "custom", name: name, memMB: kind === "hda" ? 256 : 512, created: Date.now() };
+    if (kind === "fda") vm.fdaUrl = url;
+    else if (kind === "cd") vm.cdUrl = url;
+    else vm.hdaUrl = url;
+    state.vms.push(vm); saveVMs(); renderList(); selectVM(vm.id);
+    startVM(vm.id);
+  }
+
+  function importProfile(base) {
+    fetch(base).then(function (r) { return r.json(); }).then(function (j) {
+      if (state.running) { statusLeft("已有虚拟机在运行，请先关闭电源。"); return; }
+      function rel(u) { try { return new URL(u, base).href; } catch (e) { return u; } }
+      var media = j.media || {};
+      var vm = { id: uid(), type: "custom", name: (j.name || "导入的虚拟机"), memMB: (j.machine && j.machine.memory_mb) || 512, created: Date.now() };
+      if (media.cdrom && media.cdrom.url) vm.cdUrl = rel(media.cdrom.url);
+      if (media.floppy && media.floppy.url) vm.fdaUrl = rel(media.floppy.url);
+      if (media.hda && media.hda.url) vm.hdaUrl = rel(media.hda.url);
+      var bo = ((j.machine && j.machine.boot_order) || "cd,hd,fd").split(",").map(function (s) { return s.trim().charAt(0); });
+      var nib = { c: 3, f: 1, h: 2, d: 2 };
+      var order = 0;
+      bo.slice(0, 3).forEach(function (ch, i) { order |= (nib[ch] || 0) << (4 * i); });
+      vm.bootOrder = order || undefined;
+      state.vms.push(vm); saveVMs(); renderList(); selectVM(vm.id);
+      startVM(vm.id);
+    }).catch(function (e) {
+      statusLeft("导入失败：" + (e.message || e));
+      dialogAlert("导入失败", "无法读取/解析该 URL：" + (e.message || e) + "。注意：远端主机必须允许跨域（CORS）。");
+    });
+  }
+}
+
+/* ---------------- 菜单 / 工具栏动作 ---------------- */
+function runAct(act) {
+  switch (act) {
+    case "new": wizardNew(); break;
+    case "import-url": importURL(); break;
+    case "start": { var vm = selectedVM(); if (vm) startVM(vm.id); break; }
+    case "start-fresh": {
+      var vmf = selectedVM();
+      if (!vmf) break;
+      if (state.sessions[vmf.id]) { statusLeft("该虚拟机正在运行，请先关闭电源。"); break; }
+      idbDel("states", vmf.id).catch(function () {});
+      vmf.hasSavedState = false; saveVMs(); renderList();
+      statusLeft("已丢弃保存状态，正在全新引导…");
+      startVM(vmf.id);
+      break;
+    }
+    case "pause": pauseVM(); break;
+    case "reset": resetVM(); break;
+    case "screenshot": vmScreenshot(); break;
+    case "keys": showKeys(); break;
+    case "send-cad": {
+      var rc = state.running;
+      if (!rc) break;
+      rc.machine.keyboard_send_scancodes([0x1D, 0x38, 0xE0, 0x53, 0xE0, 0xD3, 0xD8, 0x9D]);
+      statusLeft("已发送 Ctrl+Alt+Del");
+      break;
+    }
+    case "stop": stopVM(); break;
+    case "fullscreen": fullscreen(); break;
+    case "settings": openSettings(); break;
+    case "clone": cloneVM(); break;
+    case "delete": deleteVM(); break;
+    case "export-state": exportState(); break;
+    case "import-state": importState(); break;
+    case "copy-screen": vmCopyScreen(); break;
+    case "paste": vmPaste(); break;
+    case "back-to-list": showList(); if (state.running) { statusLeft("虚拟机仍在后台运行，可随时回到屏幕。"); } break;
+    case "view-icons": setViewMode("icons"); break;
+    case "view-details": setViewMode("details"); break;
+    case "refresh-list": renderList(); statusLeft("已刷新"); break;
+    case "close": dialogAlert("提示", "直接点窗口右上角的关闭按钮退出 NyaBox。"); break;
+    case "about":
+      dialogAlert("关于 NyaBox",
+        "NyaBox — 浏览器里的虚拟机管理器 By：Sakura\n\n引擎：v86_64（在 WebAssembly 里跑 x86/x86-64）\n\n功能：新建 Linux / Windows 虚拟机，或引导你自己的软盘、光盘、硬盘镜像（64 位 ISO 也支持）；\n\n暂停、重启、关闭电源、克隆、导出状态；关机时自动保存磁盘改动，下次开机恢复。\n\n所有仿真都在你自己的电脑上运行。");
+      break;
+    case "change-floppy": changeDisc("fda"); break;
+    case "change-cd": changeDisc("cd"); break;
+    case "eject-floppy": { var v1 = selectedVM(); if (v1) { v1.fdaUrl = undefined; v1.fdaEjected = true; saveVMs(); statusLeft("已弹出软盘（下次启动生效）"); } break; }
+    case "eject-cd": { var v2 = selectedVM(); if (v2) { v2.cdUrl = undefined; v2.cdEjected = true; saveVMs(); statusLeft("已弹出光盘（下次启动生效）"); } break; }
+    case "attach-fda": attachDisk("fda"); break;
+    case "attach-cd": attachDisk("cd"); break;
+    case "attach-hda": attachDisk("hda"); break;
+    case "export-vm": exportVM(); break;
+    case "share-vm": exportVM(true); break;
+    case "import-vm": importVM(); break;
+  }
+}
+function changeDisc(kind) {
+  var vm = selectedVM(); if (!vm) return;
+  var d = dialogOpen(
+    "<h3>" + (kind === "fda" ? "更换软盘镜像" : "更换光盘镜像") + "</h3>" +
+    "<div class='v8-field'><label>从本地文件</label><input type='file' id='cd-file'></div>" +
+    "<div class='v8-field'><label>或输入 URL</label><input type='text' id='cd-url' placeholder='https://…/image.iso'></div>" +
+    "<div class='v8-btnrow'><button class='v8-btn' data-cancel>取消</button><button class='v8-btn primary' data-ok>确定</button></div>");
+  $("[data-cancel]", d).addEventListener("click", dialogClose);
+  $("[data-ok]", d).addEventListener("click", function () {
+    var url = $("#cd-url", d).value.trim();
+    var f = $("#cd-file", d).files && $("#cd-file", d).files[0];
+    if (f) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        var blobUrl = URL.createObjectURL(new Blob([fr.result]));
+        if (kind === "fda") vm.fdaUrl = blobUrl; else vm.cdUrl = blobUrl;
+        saveVMs(); dialogClose(); statusLeft("镜像已挂载（下次启动生效）");
+      };
+      fr.readAsArrayBuffer(f);
+    } else if (url) {
+      if (kind === "fda") { vm.fdaUrl = url; vm.fdaEjected = false; }
+      else if (kind === "cd") { vm.cdUrl = url; vm.cdEjected = false; }
+      else vm.hdaUrl = url;
+      saveVMs(); dialogClose();
+      statusLeft("镜像已挂载（下次启动生效）");
+    } else dialogClose();
+  });
+}
+
+/* ---------------- 添加虚拟磁盘 ---------------- */
+function attachDisk(kind) {
+  var vm = selectedVM(); if (!vm) return;
+  var label = kind === "fda" ? "软盘" : kind === "cd" ? "光盘 (CD-ROM)" : "硬盘";
+  var accept = kind === "fda" ? ".img,.ima,.vfd,.dsk" : kind === "cd" ? ".iso,.bin,.cue" : ".img,.vhd,.raw,.bin,.vmdk";
+  var d = dialogOpen(
+    "<h3>添加虚拟" + label + "</h3>" +
+    "<div class='v8-field'><label>从本地文件导入（" + accept + "）</label><input type='file' id='at-file' accept='" + accept + "'></div>" +
+    "<div class='v8-field'><label>或输入镜像 URL</label><input type='text' id='at-url' placeholder='https://…/image.iso'></div>" +
+    "<div class='v8-btnrow'><button class='v8-btn' data-cancel>取消</button><button class='v8-btn primary' data-ok>添加</button></div>");
+  $("[data-cancel]", d).addEventListener("click", dialogClose);
+  $("[data-ok]", d).addEventListener("click", function () {
+    var url = $("#at-url", d).value.trim();
+    var f = $("#at-file", d).files && $("#at-file", d).files[0];
+    if (f) {
+      statusLeft("正在导入" + label + "镜像（" + Math.round(f.size / 1048576) + " MB）…");
+      var fr = new FileReader();
+      fr.onload = function () {
+        idbSet("files", vm.id + ":" + kind, fr.result).then(function () {
+          vm[kind + "Key"] = true;
+          if (kind === "fda") { vm.fdaUrl = undefined; vm.fdaEjected = false; }
+          if (kind === "cd") { vm.cdUrl = undefined; vm.cdEjected = false; }
+          saveVMs(); dialogClose();
+          statusLeft("虚拟" + label + "已添加（下次启动生效）");
+        }).catch(function (e) { statusLeft("导入失败：" + e); dialogAlert("错误", String(e)); });
+      };
+      fr.readAsArrayBuffer(f);
+    } else if (url) {
+      if (kind === "fda") { vm.fdaUrl = url; vm.fdaEjected = false; }
+      else if (kind === "cd") { vm.cdUrl = url; vm.cdEjected = false; }
+      else vm.hdaUrl = url;
+      saveVMs(); dialogClose();
+      statusLeft("虚拟" + label + "已添加（下次启动生效）");
+    } else dialogClose();
+  });
+}
+
+/* ---------------- 导出 / 导入 .nyavm ---------------- */
+function abToB64(buf) {
+  var u = new Uint8Array(buf), s = "", CH = 0x8000;
+  for (var i = 0; i < u.length; i += CH) s += String.fromCharCode.apply(null, u.subarray(i, Math.min(i + CH, u.length)));
+  return btoa(s);
+}
+function b64ToAb(b64) {
+  var s = atob(b64), u = new Uint8Array(s.length);
+  for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+  return u.buffer;
+}
+function downloadFile(name, data, isBlob) {
+  var blob = isBlob ? data : new Blob([data], { type: "application/json" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+}
+function downloadFileOrig(name, text) {
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  a.download = name;
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+}
+function exportVM(shareMode) {
+  var vm = selectedVM(); if (!vm) return;
+  statusLeft("正在收集镜像并导出虚拟机…");
+  var kinds = ["fda", "cd", "hda", "hdb"];
+  var sparseP = vm.sparseHdaMB
+    ? idbAllChunks(vm.id + ":hda").then(function (chs) { return { kind: "hda", sparse: vm.sparseHdaMB, chunks: chs.map(function (c) { return { i: c.i, d: abToB64(c.data) }; }) }; })
+    : Promise.resolve(null);
+  var fetches = kinds.map(function (kind) {
+    var key = vm.customFileKey && (vm.customKind || "fda") === kind ? vm.customFileKey : vm[kind + "Key"] ? vm.id + ":" + kind : null;
+    if (key) return idbGet("files", key).then(function (buf) { return buf ? { kind: kind, name: null, data: abToB64(buf) } : null; }).catch(function () { return null; });
+    var url = kind === "fda" ? vm.fdaUrl : kind === "cd" ? vm.cdUrl : kind === "hdb" ? vm.hdbUrl : vm.hdaUrl;
+    if (url && url.indexOf("blob:") === 0) return fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (buf) { return { kind: kind, name: null, data: abToB64(buf) }; }).catch(function () { return null; });
+    if (url) return Promise.resolve({ kind: kind, name: url, data: null });
+    return Promise.resolve(null);
+  });
+  Promise.all(fetches.concat([sparseP])).then(function (res) {
+    var files = res.slice(0, -1).filter(Boolean);
+    var sparseFile = res[res.length - 1];
+    if (sparseFile) files.push(sparseFile);
+    var cfg = {
+      magic: "nyavm", version: 1,
+      vm: { name: vm.name, type: vm.type, memMB: vm.memMB, bootOrder: vm.bootOrder, created: vm.created, notes: vm.notes, netRelay: vm.netRelay, scaleMode: vm.scaleMode, sparseHdaMB: vm.sparseHdaMB },
+      files: files
+    };
+    var fname = (vm.name || "vm").replace(/[\\/:*?"<>|]/g, "_") + ".nyavm";
+    var body = JSON.stringify(cfg);
+    if (shareMode && navigator.canShare) {
+      try {
+        var sf = new File([body], fname, { type: "application/json" });
+        if (navigator.canShare({ files: [sf] })) {
+          navigator.share({ files: [sf], title: "NyaBox 虚拟机：" + cfg.vm.name }).then(function () {
+            statusLeft("已通过系统分享发送 " + fname);
+          }).catch(function (e) {
+            if (e && e.name !== "AbortError") { downloadFile(fname, body); statusLeft("系统分享不可用，已改为下载文件。"); }
+          });
+          return;
+        }
+      } catch (e) { /* 回退到下载 */ }
+    }
+    downloadFile(fname, body);
+    statusLeft("已导出 " + fname + "（含 " + files.length + " 个镜像）");
+  }).catch(function (e) {
+    statusLeft("导出失败：" + e);
+    dialogAlert("错误", String(e));
+  });
+}
+function importVM() {
+  var d = dialogOpen(
+    "<h3>导入虚拟机（.nyavm）</h3>" +
+    "<div class='v8-field'><label>选择 .nyavm 配置文件</label><input type='file' id='iv-file' accept='.nyavm,.json'></div>" +
+    "<div class='v8-btnrow'><button class='v8-btn' data-cancel>取消</button><button class='v8-btn primary' data-ok>导入</button></div>");
+  $("[data-cancel]", d).addEventListener("click", dialogClose);
+  $("[data-ok]", d).addEventListener("click", function () {
+    var f = $("#iv-file", d).files && $("#iv-file", d).files[0];
+    if (!f) { dialogAlert("提示", "请选择一个 .nyavm 文件。"); return; }
+    var fr = new FileReader();
+    fr.onload = function () {
+      var cfg;
+      try { cfg = JSON.parse(fr.result); } catch (e) { dialogAlert("导入失败", "文件不是有效的 .nyavm 配置：" + e.message); return; }
+      if (!cfg || cfg.magic !== "nyavm" || !cfg.vm) { dialogAlert("导入失败", "文件不是有效的 .nyavm 配置。"); return; }
+      var nv = {
+        id: uid(), type: cfg.vm.type || "custom",
+        name: cfg.vm.name || "导入的虚拟机",
+        memMB: cfg.vm.memMB || 64,
+        bootOrder: cfg.vm.bootOrder,
+        created: cfg.vm.created || Date.now(),
+        notes: cfg.vm.notes, netRelay: cfg.vm.netRelay, scaleMode: cfg.vm.scaleMode
+      };
+      state.vms.push(nv);
+      statusLeft("正在导入虚拟机及其镜像…");
+      var jobs = (cfg.files || []).map(function (file) {
+        if (!file || !file.data) {
+          if (file && file.name) {
+            if (file.kind === "fda") nv.fdaUrl = file.name;
+            else if (file.kind === "cd") nv.cdUrl = file.name;
+            else if (file.kind === "hdb") nv.hdbUrl = file.name;
+            else nv.hdaUrl = file.name;
+          }
+          return Promise.resolve();
+        }
+        var buf = b64ToAb(file.data);
+        var kind = file.kind === "cd" ? "cd" : file.kind === "hda" ? "hda" : "fda";
+        return idbSet("files", nv.id + ":" + kind, buf).then(function () {
+          nv[kind + "Key"] = true;
+        });
+      });
+      (cfg.files || []).forEach(function (file) {
+        if (file && file.sparse && file.chunks) {
+          file.chunks.forEach(function (c) { idbSet("chunks", nv.id + ":hda@" + c.i, b64ToAb(c.d)).catch(function () {}); });
+          nv.sparseHdaMB = file.sparse; nv.hdaKey = true;
+        }
+      });
+      Promise.all(jobs).then(function () {
+        saveVMs(); selectVM(nv.id); dialogClose(); renderList();
+        statusLeft("已导入虚拟机「" + nv.name + "」");
+      }).catch(function (e) {
+        state.vms = state.vms.filter(function (v) { return v.id !== nv.id; });
+        saveVMs();
+        dialogAlert("导入失败", String(e));
+      });
+    };
+    fr.readAsText(f);
+  });
+}
+
+/* 菜单开合 */
+(function initMenus() {
+  var bar = $("#v8-menubar");
+  function closeAll(except) {
+    $$(".v8-menu", bar).forEach(function (m) { if (m !== except) m.classList.remove("is-open"); });
+  }
+  $$(".v8-menu", bar).forEach(function (menu) {
+    menu.addEventListener("click", function (e) {
+      if (e.target.closest(".v8-menuitem")) {
+        var act = e.target.closest(".v8-menuitem").dataset.act;
+        closeAll(); runAct(act); return;
+      }
+      var open = menu.classList.contains("is-open");
+      closeAll(); if (!open) menu.classList.add("is-open");
+      e.stopPropagation();
+    });
+    menu.addEventListener("mouseenter", function () {
+      if ($(".v8-menu.is-open", bar)) { closeAll(); menu.classList.add("is-open"); }
+    });
+  });
+  document.addEventListener("click", function () { closeAll(); });
+})();
+
+$$("[data-act]").forEach(function (el) {
+  if (el.classList.contains("v8-tbtn")) el.addEventListener("click", function () { runAct(el.dataset.act); });
+});
+document.addEventListener("keydown", function (e) {
+  if (e.ctrlKey && (e.key === "n" || e.key === "N")) { e.preventDefault(); wizardNew(); }
+  if (e.ctrlKey && (e.key === "f" || e.key === "F")) { e.preventDefault(); fullscreen(); }
+  if (e.key === "Delete" && !$("#v8-overlay").classList.contains("is-open")) { var vm = selectedVM(); if (vm && !state.sessions[vm.id]) deleteVM(); }
+});
+
+/* ---------------- 初始化 ---------------- */
+$$("img[data-icon]").forEach(function (img) { img.src = ICONS[img.dataset.icon] || ICONS.generic; });
+loadVMs();
+renderList();
+updateViewMenu();
+syncButtons();
+$("#v8-mute-btn").addEventListener("click", toggleMute);
+applyMute();
+$("#v8-search").value = getSearch();
+$("#v8-search").addEventListener("input", function () { setSearch(this.value); renderList(); });
+$("#v8-sort").value = getSort();
+$("#v8-sort").addEventListener("change", function () { setSort(this.value); renderList(); });
+$("#v8-multidel").addEventListener("click", bulkDeleteSelected);
+$("#v8-multiclear").addEventListener("click", function () { state.multi.clear(); updateMultiBar(); renderList(); });
+statusLeft("就绪 — 双击虚拟机图标启动，或点“新建”创建一台。");
+window.addEventListener("message", function (e) {
+  if (e.data === "NyaBox:focus") { try { $("#v8root").focus(); } catch (x) {} }
+});
+</script>
+<script>
+"use strict";
+/* ============================================================
+   扩展功能：多开切换 / 虚拟手柄 / 拖拽即传 / 共享文件夹
+   ============================================================ */
+
+/* ---------------- 工具栏新按钮 ---------------- */
+(function () {
+  function svgi(inner) { return "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">' + inner + "</svg>"); }
+  var share = document.querySelector('img[data-icon="share"]');
+  var pad = document.querySelector('img[data-icon="pad"]');
+  if (share) share.src = svgi('<rect x="3" y="7" width="18" height="18" fill="#ffe8a0" stroke="#7a5b00"/><path d="M21 12l8-4v16l-8-4z" fill="#5fb2ff" stroke="#0a246a"/><path d="M8 12h8M8 16h8M8 20h5" stroke="#7a5b00"/>');
+  if (pad) pad.src = svgi('<rect x="3" y="10" width="26" height="13" rx="4" fill="#404040" stroke="#000"/><circle cx="10" cy="16" r="1.6" fill="#fff"/><circle cx="14" cy="16" r="1.6" fill="#fff"/><circle cx="12" cy="13" r="1.6" fill="#fff"/><circle cx="12" cy="19" r="1.6" fill="#fff"/><circle cx="22" cy="14" r="2" fill="#d00000"/><circle cx="25" cy="17" r="2" fill="#0a8a0a"/>');
+})();
+
+/* ---------------- 虚拟手柄 ---------------- */
+var PAD = {
+  open: false,
+  map: null,
+  capture: null, // 待映射的按钮 id
+  els: {}
+};
+function padDefaultMap() {
+  return { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", a: "KeyX", b: "KeyZ", x: "KeyS", y: "KeyA", start: "Enter", select: "ControlLeft" };
+}
+function padLoadMap() {
+  if (PAD.map) return PAD.map;
+  try { PAD.map = JSON.parse(localStorage.getItem("nyabox.padmap")) || null; } catch (e) {}
+  if (!PAD.map) PAD.map = padDefaultMap();
+  return PAD.map;
+}
+function padSaveMap() { try { localStorage.setItem("nyabox.padmap", JSON.stringify(PAD.map)); } catch (e) {} }
+function padBuildCodeMap() {
+  var m = {};
+  "QWERTYUIOPASDFGHJKLZXCVBNM".split("").forEach(function (ch, i) {
+    var sc;
+    if ("QWERTYUIOP".indexOf(ch) >= 0) sc = 0x10 + "QWERTYUIOP".indexOf(ch);
+    else if ("ASDFGHJKL".indexOf(ch) >= 0) sc = 0x1E + "ASDFGHJKL".indexOf(ch);
+    else sc = 0x2C + "ZXCVBNM".indexOf(ch);
+    m["Key" + ch] = sc;
+  });
+  "1234567890".split("").forEach(function (d, i) { m["Digit" + d] = i === 9 ? 0x0B : 0x02 + i; });
+  m["Space"] = 0x39; m["Enter"] = 0x1C; m["Escape"] = 0x01; m["Tab"] = 0x0F; m["Backspace"] = 0x0E;
+  m["ShiftLeft"] = 0x2A; m["ShiftRight"] = 0x36; m["ControlLeft"] = 0x1D; m["ControlRight"] = 0x1D;
+  m["AltLeft"] = 0x38; m["AltRight"] = 0x38;
+  m["ArrowUp"] = 0x48; m["ArrowDown"] = 0x50; m["ArrowLeft"] = 0x4B; m["ArrowRight"] = 0x4D;
+  return m;
+}
+var PAD_CODES = padBuildCodeMap();
+function padSend(btnId, down) {
+  var r = state.running;
+  if (!r || !r.machine || !r.machine.keyboard_send_scancodes) return;
+  var code = padLoadMap()[btnId];
+  var sc = PAD_CODES[code];
+  if (!sc) return;
+  var ext = sc >= 0x48 && sc <= 0x4D; // 方向键为扩展键
+  var make = ext ? [0xE0, sc] : [sc];
+  var brk = ext ? [0xE0, sc | 0x80] : [sc | 0x80];
+  r.machine.keyboard_send_scancodes(down ? make : brk);
+}
+function padKeyLabel(code) {
+  if (!code) return "—";
+  return code.replace(/^Key/, "").replace(/^Digit/, "").replace(/^Arrow/, "").replace("Left", "L").replace("Right", "R") || code;
+}
+function padRenderLabels() {
+  var map = padLoadMap();
+  Object.keys(PAD.els).forEach(function (id) { PAD.els[id].textContent = padKeyLabel(map[id]); });
+}
+function togglePad(force) {
+  PAD.open = force === undefined ? !PAD.open : force;
+  var el = document.getElementById("v8-pad");
+  if (!el) return;
+  el.classList.toggle("is-open", PAD.open);
+  if (PAD.open) statusLeft("虚拟手柄已打开：按住按钮发送按键，点“映射”可自定义。");
+}
+function buildPad() {
+  var el = document.createElement("div");
+  el.id = "v8-pad";
+  el.innerHTML =
+    "<div style='font:11px sans-serif;color:#000;margin-bottom:2px'>虚拟手柄 <button id='pad-map' class='v8-btn' style='font-size:11px'>映射</button> <button id='pad-close' class='v8-btn' style='font-size:11px'>×</button></div>" +
+    "<div class='pad-row'><button class='pad-btn' data-pad='up'>↑</button><button class='pad-btn' data-pad='down'>↓</button><button class='pad-btn' data-pad='left'>←</button><button class='pad-btn' data-pad='right'>→</button></div>" +
+    "<div class='pad-row'><button class='pad-btn' data-pad='y'>Y</button><button class='pad-btn' data-pad='x'>X</button><button class='pad-btn' data-pad='b'>B</button><button class='pad-btn' data-pad='a'>A</button></div>" +
+    "<div class='pad-row'><button class='pad-btn' data-pad='select' style='width:60px'>Sel</button><button class='pad-btn' data-pad='start' style='width:60px'>Sta</button></div>";
+  document.body.appendChild(el);
+  ["up", "down", "left", "right", "a", "b", "x", "y", "start", "select"].forEach(function (id) {
+    PAD.els[id] = el.querySelector("[data-pad='" + id + "']");
+    var btn = PAD.els[id];
+    btn.addEventListener("pointerdown", function (e) { e.preventDefault(); btn.classList.add("is-down"); if (PAD.capture) { padLoadMap()[PAD.capture] = null; PAD.capture = id; padRenderLabels(); statusLeft("正在映射「" + id.toUpperCase() + "」：请在键盘上按一个键…"); } else padSend(id, true); });
+    var up = function () { btn.classList.remove("is-down"); padSend(id, false); };
+    btn.addEventListener("pointerup", up); btn.addEventListener("pointerleave", up); btn.addEventListener("pointercancel", up);
+  });
+  padRenderLabels();
+  el.querySelector("#pad-close").addEventListener("click", function () { togglePad(false); });
+  el.querySelector("#pad-map").addEventListener("click", function () {
+    PAD.capture = "a";
+    statusLeft("映射模式：先点手柄上的一个按钮，再按键盘上的键。");
+  });
+  document.addEventListener("keydown", function (e) {
+    if (!PAD.capture) return;
+    e.preventDefault();
+    padLoadMap()[PAD.capture] = e.code;
+    padSaveMap(); padRenderLabels();
+    statusLeft("已把「" + PAD.capture.toUpperCase() + "」映射到键盘 " + padKeyLabel(e.code));
+    PAD.capture = null;
+  }, true);
+  return el;
+}
+document.addEventListener("click", function (e) {
+  var el = e.target.closest && e.target.closest("[data-act='gamepad']");
+  if (el) { e.stopPropagation(); togglePad(); }
+});
+buildPad();
+
+/* ---------------- 拖拽即传 ---------------- */
+(function () {
+  var hint = document.createElement("div");
+  hint.id = "v8-drop-hint";
+  hint.textContent = "松开鼠标：导入为虚拟机镜像";
+  document.body.appendChild(hint);
+  var depth = 0;
+  document.addEventListener("dragenter", function (e) { e.preventDefault(); depth++; hint.classList.add("is-drag"); });
+  document.addEventListener("dragover", function (e) { e.preventDefault(); });
+  document.addEventListener("dragleave", function () { if (--depth <= 0) { depth = 0; hint.classList.remove("is-drag"); } });
+  document.addEventListener("drop", function (e) {
+    e.preventDefault(); depth = 0; hint.classList.remove("is-drag");
+    var files = e.dataTransfer && e.dataTransfer.files;
+    if (!files || !files.length) return;
+    Array.prototype.forEach.call(files, importOne);
+  });
+  function importOne(f) {
+      var m = /\.([a-z0-9]+)$/i.exec(f.name);
+      var ext = m ? m[1].toLowerCase() : "";
+      var kind = null;
+      if (["img", "ima", "vfd", "dsk", "imz"].indexOf(ext) >= 0) kind = "fda";
+      else if (ext === "iso") kind = "cd";
+      else if (["vhd", "hdi", "hdd", "raw"].indexOf(ext) >= 0) kind = "hda";
+      else if (ext === "bin") kind = "fda";
+      if (!kind) { statusLeft("跳过不支持的文件：" + f.name); return; }
+      var id = uid();
+      var fr = new FileReader();
+      fr.onload = function () {
+        idbSet("files", id, fr.result).then(function () {
+          var nv = { id: id, name: f.name.replace(/\.[^.]+$/, ""), type: "custom", memMB: kind === "cd" ? 128 : 64, created: Date.now(), customFileKey: id, customKind: kind };
+          state.vms.push(nv); saveVMs(); renderList(); selectVM(id);
+          statusLeft("已导入「" + nv.name + "」（" + (kind === "fda" ? "软盘" : kind === "cd" ? "光盘" : "硬盘") + "），双击即可启动。");
+        }).catch(function (err) { dialogAlert("错误", "导入失败：" + err); });
+      };
+      fr.onerror = function () { dialogAlert("错误", "读取文件失败：" + f.name); };
+      fr.readAsArrayBuffer(f);
+  }
+  window.__nyaImportFile = importOne;
+})();
+
+/* ---------------- 共享文件夹（B: 软盘桥） ---------------- */
+function fatName83(name) {
+  var dot = name.lastIndexOf(".");
+  var base = dot >= 0 ? name.slice(0, dot) : name;
+  var ext = dot >= 0 ? name.slice(dot + 1) : "";
+  base = base.toUpperCase().replace(/[^A-Z0-9!#\$%&'()\-\@^_`{}~]/g, "_").slice(0, 8);
+  ext = ext.toUpperCase().replace(/[^A-Z0-9!#\$%&'()\-\@^_`{}~]/g, "_").slice(0, 3);
+  return { base: base || "FILE", ext: ext };
+}
+function fatBuild(files) { // files: [{name, data:Uint8Array}]
+  var SECT = 512, TOTAL = 2880, DATASEC0 = 33;
+  var img = new Uint8Array(TOTAL * SECT);
+  img[0] = 0xEB; img[1] = 0x3C; img[2] = 0x90;
+  img.set([0x4E, 0x59, 0x41, 0x30, 0x31, 0x30], 3); // "NYA010"
+  img[11] = 0; img[12] = 2;        // 512 B/sect
+  img[13] = 1;                      // 1 sect/cluster
+  img[14] = 1; img[15] = 0;         // reserved
+  img[16] = 2;                      // 2 FATs
+  img[17] = 224; img[18] = 0;       // root entries
+  img[19] = 0x40; img[20] = 0x0B;   // 2880 sectors
+  img[21] = 0xF0;                   // media
+  img[22] = 9; img[23] = 0;         // sectors/FAT
+  img[24] = 18; img[25] = 0;        // sectors/track
+  img[26] = 2; img[27] = 0;         // heads
+  img[38] = 0x29;                   // boot signature
+  img.set([0x4E, 0x59, 0x41, 0x42, 0x4F, 0x58], 39);
+  img.set([0x4E, 0x59, 0x41, 0x42, 0x4F, 0x58, 0x20, 0x20, 0x20, 0x20, 0x20], 43); // label
+  img.set([0x46, 0x41, 0x54, 0x31, 0x32, 0x20, 0x20, 0x20], 54); // FAT12
+  img[510] = 0x55; img[511] = 0xAA;
+  var need = 0; files.forEach(function (f) { need += f.data.length; });
+  if (need + files.length * 32 > (TOTAL - DATASEC0) * SECT) throw new Error("文件总大小超过 1.44MB 软盘容量（当前 " + (need / 1024).toFixed(0) + " KB）");
+  // FAT12
+  var fat = new Uint8Array(9 * SECT);
+  function fatSet(c, v) {
+    var i = c * 3 >> 1;
+    if (c & 1) { fat[i] = (fat[i] & 0x0F) | ((v & 0xF) << 4); fat[i + 1] = (v >> 4) & 0xFF; }
+    else { fat[i] = v & 0xFF; fat[i + 1] = (fat[i + 1] & 0xF0) | ((v >> 8) & 0xF); }
+  }
+  fatSet(0, 0xFF0); fatSet(1, 0xFFF);
+  var nextCluster = 2, dataOff = DATASEC0 * SECT;
+  var rootOff = 19 * SECT, rootIdx = 0;
+  var now = new Date();
+  var dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
+  var dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+  files.forEach(function (f) {
+    var n83 = fatName83(f.name);
+    var n = Math.max(1, Math.ceil(f.data.length / SECT));
+    var first = nextCluster;
+    for (var c = 0; c < n; c++) fatSet(nextCluster, c === n - 1 ? 0xFFF : nextCluster + 1), nextCluster++;
+    img.set(f.data, dataOff + (first - 2) * SECT);
+    // 目录项
+    var e = rootOff + rootIdx * 32;
+    for (var i = 0; i < 8; i++) img[e + i] = i < n83.base.length ? n83.base.charCodeAt(i) : 0x20;
+    for (i = 0; i < 3; i++) img[e + 8 + i] = i < n83.ext.length ? n83.ext.charCodeAt(i) : 0x20;
+    img[e + 11] = 0x20;
+    img[e + 22] = dosTime & 0xFF; img[e + 23] = dosTime >> 8;
+    img[e + 24] = dosDate & 0xFF; img[e + 25] = dosDate >> 8;
+    img[e + 26] = first & 0xFF; img[e + 27] = first >> 8;
+    img[e + 28] = f.data.length & 0xFF; img[e + 29] = (f.data.length >> 8) & 0xFF; img[e + 30] = (f.data.length >> 16) & 0xFF; img[e + 31] = (f.data.length >> 24) & 0xFF;
+    rootIdx++;
+  });
+  // 写双 FAT
+  img.set(fat, SECT);
+  img.set(fat, 10 * SECT);
+  return img.buffer;
+}
+function fatParse(buf) { // → [{name, data:Uint8Array}]
+  var u8 = new Uint8Array(buf), SECT = 512;
+  var fat = u8.subarray(SECT, 10 * SECT);
+  function fatGet(c) {
+    var i = c * 3 >> 1, v = fat[i] | (fat[i + 1] << 8);
+    return (c & 1) ? (v >> 4) & 0xFFF : v & 0xFFF;
+  }
+  var out = [];
+  var rootOff = 19 * SECT;
+  for (var idx = 0; idx < 224; idx++) {
+    var e = rootOff + idx * 32;
+    if (u8[e] === 0x00) break;
+    if (u8[e] === 0xE5 || (u8[e + 11] & 0x3F) === 0x0F || (u8[e + 11] & 0x08)) continue;
+    var base = "", ext = "";
+    for (var i = 0; i < 8; i++) { if (u8[e + i] === 0x20) break; base += String.fromCharCode(u8[e + i]); }
+    for (i = 0; i < 3; i++) { if (u8[e + 8 + i] === 0x20) break; ext += String.fromCharCode(u8[e + 8 + i]); }
+    var name = base + (ext ? "." + ext : "");
+    var cluster = u8[e + 26] | (u8[e + 27] << 8);
+    var size = u8[e + 28] | (u8[e + 29] << 8) | (u8[e + 30] << 16) | (u8[e + 31] << 24);
+    if (!cluster || !name) continue;
+    var data = new Uint8Array(size);
+    var c = cluster, got = 0, guard = 0;
+    while (c >= 2 && c < 0xFF8 && got < size && guard++ < 3000) {
+      var off = (33 + (c - 2)) * SECT;
+      var take = Math.min(SECT, size - got);
+      data.set(u8.subarray(off, off + take), got);
+      got += take;
+      c = fatGet(c);
+    }
+    out.push({ name: name, data: data });
+  }
+  return out;
+}
+var SHARE = { dir: null, files: [] };
+function shareListDir(handle, listEl) {
+  SHARE.files = [];
+  var html = "";
+  (function walk() {
+    var entries = [];
+    var it = handle.values();
+    var p;
+    var collect = function () { return it.next().then(function (r) { if (!r.done) { entries.push(r.value); return collect(); } }); };
+    return collect().then(function () {
+      entries.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+      entries.forEach(function (ent) {
+        if (ent.kind !== "file") return;
+        SHARE.files.push(ent);
+        html += "<label style='display:block'><input type='checkbox' class='sf-chk' checked data-sf='" + SHARE.files.length + "'> " + esc(ent.name) + "</label>";
+      });
+      if (!SHARE.files.length) html = "<i style='color:#666'>目录里没有文件</i>";
+      listEl.innerHTML = html;
+    });
+  })().catch(function (e) { listEl.innerHTML = "<i style='color:#a00'>读取目录失败：" + esc(String(e)) + "</i>"; });
+}
+function shareFolderSend() {
+  var r = state.running;
+  if (!r) { dialogAlert("提示", "请先启动并进入一台虚拟机（热插入 B: 盘需要虚拟机在运行）。"); return; }
+  var picks = $$(".sf-chk").filter(function (c) { return c.checked; }).map(function (c) { return SHARE.files[+c.dataset.sf - 1]; });
+  if (!picks.length) { dialogAlert("提示", "没有勾选任何文件。"); return; }
+  statusLeft("正在打包文件到 B: 软盘…");
+  Promise.all(picks.map(function (fh) { return fh.getFile(); })).then(function (files) {
+    return Promise.all(files.map(function (f) { return f.arrayBuffer().then(function (ab) { return { name: f.name, data: new Uint8Array(ab) }; }); }));
+  }).then(function (items) {
+    var img;
+    try { img = fatBuild(items); } catch (e) { dialogAlert("放不下", e.message); return; }
+    Promise.resolve(r.machine.set_fdb({ buffer: img })).then(function () {
+      statusLeft("已把 " + items.length + " 个文件热插入 B: 盘。在 DOS 里用 COPY B:\\*.* C:\\ 即可取出。");
+      dialogAlert("已插入 B: 盘", "已把以下文件打包为 B: 盘（FAT12 软盘）：\n\n" + items.map(function (i) { return "• " + i.name; }).join("\n") + "\n\n在虚拟机 DOS 里：\n  COPY B:\\*.* C:\\\n即可复制过去。注意：B: 盘会被覆盖。");
+    }).catch(function (e) { dialogAlert("错误", "热插入失败：" + e); });
+  }).catch(function (e) { dialogAlert("错误", String(e)); });
+}
+function shareFolderRecv() {
+  var r = state.running;
+  if (!r) { dialogAlert("提示", "请先启动并进入一台虚拟机。"); return; }
+  if (!SHARE.dir) { dialogAlert("提示", "请先选择保存目录。"); return; }
+  try {
+    var db = r.machine.get_disk_fdb();
+    var buf = db && (db.buffer || db);
+    if (!buf || !buf.byteLength) { dialogAlert("提示", "B: 驱动器里没有软盘。"); return; }
+    var files;
+    try { files = fatParse(buf); } catch (e) { dialogAlert("错误", "解析软盘失败：" + e); return; }
+    if (!files.length) { dialogAlert("提示", "B: 软盘里没有文件。"); return; }
+    Promise.all(files.map(function (f) {
+      return SHARE.dir.getFileHandle(f.name, { create: true }).then(function (fh) { return fh.createWritable(); }).then(function (w) { w.write(f.data); return w.close(); });
+    })).then(function () {
+      statusLeft("已从 B: 盘取回 " + files.length + " 个文件。");
+      dialogAlert("已取回文件", "已保存到所选目录：\n\n" + files.map(function (f) { return "• " + f.name; }).join("\n"));
+    }).catch(function (e) { dialogAlert("错误", "写入文件失败：" + e); });
+  } catch (e) { dialogAlert("错误", "读取 B: 盘失败：" + e); }
+}
+function openShareFolder() {
+  if (!window.showDirectoryPicker) { dialogAlert("不支持", "共享文件夹需要支持 File System Access API 的浏览器（Chrome / Edge）。"); return; }
+  var d = dialogOpen(
+    "<h3>共享文件夹（B: 盘桥）</h3>" +
+    "<p>把电脑上的文件通过虚拟 B: 软盘传进运行中的虚拟机，也能把 B: 盘里的文件取回到本地目录。</p>" +
+    "<div style='margin:8px 0'><button class='v8-btn' id='sf-pick'>选择本地目录…</button> <b id='sf-dir' style='font-size:12px'></b></div>" +
+    "<div id='sf-list' style='max-height:180px;overflow:auto;border:1px solid #808080;background:#fff;padding:4px;font-size:12px'><i style='color:#666'>先选择本地目录</i></div>" +
+    "<div style='margin:8px 0'><label><input type='checkbox' id='sf-all' checked> 全选</label></div>" +
+    "<div style='margin:8px 0'><button class='v8-btn' id='sf-send'>发送选中文件 → 虚拟机 B:</button> <button class='v8-btn' id='sf-recv'>从虚拟机 B: → 取回文件</button></div>" +
+    "<p style='font-size:12px;color:#555'>发送会打包成 1.44MB FAT12 软盘热插入第二软驱（B:），覆盖原内容；单次总量不超过约 1.38MB。在 DOS 里用 <code>COPY B:\\*.* C:\\</code> 复制。取回前先在 DOS 里把文件写到 B:（如 <code>COPY A.TXT B:</code>）。</p>" +
+    "<div class='v8-btnrow'><button class='v8-btn' data-ok>关闭</button></div>"
+  );
+  $("[data-ok]", d).addEventListener("click", dialogClose);
+  $("#sf-pick", d).addEventListener("click", function () {
+    window.showDirectoryPicker().then(function (h) {
+      SHARE.dir = h;
+      $("#sf-dir", d).textContent = h.name;
+      shareListDir(h, $("#sf-list", d));
+    }).catch(function () {});
+  });
+  $("#sf-all", d).addEventListener("change", function () {
+    $$(".sf-chk", d).forEach(function (c) { c.checked = $("#sf-all", d).checked; });
+  });
+  $("#sf-send", d).addEventListener("click", shareFolderSend);
+  $("#sf-recv", d).addEventListener("click", shareFolderRecv);
+}
+document.addEventListener("click", function (e) {
+  var el = e.target.closest && e.target.closest("[data-act='share-folder']");
+  if (el) { e.stopPropagation(); openShareFolder(); }
+});
+</script>
+
+<script>
+"use strict";
+/* ============================================================
+   扩展功能 2：多快照槽位 / 强制重启保护 / 主题 / 批量导入
+   ============================================================ */
+
+/* ---------------- 快照槽位 ---------------- */
+var SNAP_SLOTS = ["A", "B", "C"];
+function openSnapshots() {
+  var r = state.running;
+  if (!r) { dialogAlert("提示", "请先启动一台虚拟机（快照要挂在上面的引擎）。"); return; }
+  var vm = r.vm;
+  vm.snapshots = vm.snapshots || {};
+  function row(slot) {
+    var s = vm.snapshots[slot];
+    var info = s ? new Date(s.t).toLocaleString() + "（" + Math.round(s.size / 1024) + " KB）" : "（空）";
+    return "<div style='display:flex;align-items:center;gap:6px;margin:6px 0'>" +
+      "<b style='width:18px'>" + slot + "</b>" +
+      "<span style='flex:1;font-size:12px'>" + esc(info) + "</span>" +
+      "<button class='v8-btn' data-snap-save='" + slot + "'>保存</button>" +
+      "<button class='v8-btn' data-snap-load='" + slot + "'" + (s ? "" : " disabled") + ">读取</button>" +
+      "<button class='v8-btn' data-snap-del='" + slot + "'" + (s ? "" : " disabled") + ">删除</button>" +
+      "</div>";
+  }
+  var d = dialogOpen(
+    "<h3>快照槽位 — " + esc(vm.name) + "</h3>" +
+    SNAP_SLOTS.map(row).join("") +
+    "<p style='font-size:12px;color:#555;margin-top:6px'>「保存」把当前运行状态冻结进槽位（不影响关机自动存档）；「读取」把虚拟机瞬间回到该槽位。先点屏幕让虚拟机获得焦点。</p>" +
+    "<div class='v8-btnrow'><button class='v8-btn' data-ok>关闭</button></div>"
+  );
+  $("[data-ok]", d).addEventListener("click", dialogClose);
+  $$(".v8-btn", d).forEach(function (btn) {
+    var slot = btn.dataset.snapSave || btn.dataset.snapLoad || btn.dataset.snapDel;
+    if (!slot) return;
+    btn.addEventListener("click", function () {
+      if (btn.dataset.snapSave) {
+        statusLeft("正在保存快照 " + slot + "…");
+        Promise.resolve(r.machine.save_state()).then(function (buf) {
+          return idbSet("states", vm.id + "@snap" + slot, buf).then(function () {
+            vm.snapshots[slot] = { t: Date.now(), size: buf.byteLength };
+            saveVMs(); dialogClose(); openSnapshots();
+            statusLeft("已保存到快照 " + slot);
+            try { OPLOG.log("保存快照 " + slot + "「" + vm.name + "」"); } catch (e) {}
+          });
+        }).catch(function (e) { dialogAlert("错误", "保存快照失败：" + e); });
+      } else if (btn.dataset.snapLoad) {
+        statusLeft("正在读取快照 " + slot + "…");
+        idbGet("states", vm.id + "@snap" + slot).then(function (buf) {
+          if (!buf) { dialogAlert("提示", "该槽位是空的。"); return; }
+          Promise.resolve(r.machine.restore_state(buf)).then(function () {
+            dialogClose(); statusLeft("已读取快照 " + slot);
+            try { OPLOG.log("读取快照 " + slot + "「" + vm.name + "」"); } catch (e) {}
+          }).catch(function (e) { dialogAlert("错误", "读取快照失败（状态可能与当前引擎不兼容）：" + e); });
+        }).catch(function (e) { dialogAlert("错误", String(e)); });
+      } else if (btn.dataset.snapDel) {
+        idbDel("states", vm.id + "@snap" + slot).catch(function () {});
+        delete vm.snapshots[slot]; saveVMs(); dialogClose(); openSnapshots();
+        statusLeft("已删除快照 " + slot);
+      }
+    });
+  });
+}
+
+/* ---------------- 批量导入镜像 ---------------- */
+function openBatchImport() {
+  var inp = document.createElement("input");
+  inp.type = "file"; inp.multiple = true;
+  inp.accept = ".img,.ima,.vfd,.dsk,.imz,.iso,.vhd,.hdi,.hdd,.raw,.bin";
+  inp.onchange = function () {
+    var files = Array.prototype.slice.call(inp.files);
+    if (!files.length) return;
+    var names = files.map(function (f) { return "• " + f.name; }).join("\n");
+    dialogOpen(
+      "<h3>批量导入镜像</h3>" +
+      "<p>将创建 " + files.length + " 台虚拟机：</p>" +
+      "<pre style='font-size:12px;background:#fff;border:1px solid #808080;padding:6px;max-height:160px;overflow:auto'>" + esc(names) + "</pre>" +
+      "<p style='font-size:12px;color:#555'>类型按扩展名自动识别（软盘/光盘/硬盘）。</p>" +
+      "<div class='v8-btnrow'><button class='v8-btn' data-ok>导入</button><button class='v8-btn' data-cancel>取消</button></div>"
+    );
+    $("[data-ok]", d || document).addEventListener("click", function () {
+      dialogClose();
+      files.forEach(function (f) { if (window.__nyaImportFile) window.__nyaImportFile(f); });
+      statusLeft("批量导入完成，已创建 " + files.length + " 台虚拟机。");
+    });
+    var cx = $("[data-cancel]", d || document); if (cx) cx.addEventListener("click", dialogClose);
+  };
+  inp.click();
+}
+
+/* ---------------- 强制重启保护 ---------------- */
+function nyaMarkSessions() {
+  try {
+    var ids = Object.keys(state.sessions);
+    if (ids.length) localStorage.setItem("nyabox.live", JSON.stringify(ids));
+    else localStorage.removeItem("nyabox.live");
+  } catch (e) {}
+}
+(function () {
+  var _fs = focusSession;
+  focusSession = function () { var r = _fs.apply(this, arguments); nyaMarkSessions(); return r; };
+  var _sv = stopVM;
+  stopVM = function () { var r = _sv.apply(this, arguments); setTimeout(nyaMarkSessions, 2000); return r; };
+})();
+function nyaCrashRecover() {
+  var live = [];
+  try { live = JSON.parse(localStorage.getItem("nyabox.live") || "[]"); } catch (e) {}
+  live = (live || []).filter(function (id) { return state.vms.some(function (v) { return v.id === id; }); });
+  if (!live.length) return;
+  var names = live.map(function (id) { var v = state.vms.find(function (x) { return x.id === id; }); return "• " + (v ? v.name : id); }).join("\n");
+  var d = dialogOpen(
+    "<h3>检测到上次未正常关机</h3>" +
+    "<p>上次页面关闭时这些虚拟机还在运行：</p>" +
+    "<pre style='font-size:12px;background:#fff;border:1px solid #808080;padding:6px'>" + esc(names) + "</pre>" +
+    "<p style='font-size:12px;color:#555'>「全部重新启动」会立刻引导它们（若有关机自动存档则恢复到上次状态）。</p>" +
+    "<div class='v8-btnrow'><button class='v8-btn' data-recover>全部重新启动</button><button class='v8-btn' data-dismiss>忽略</button></div>"
+  );
+  $("[data-recover]", d).addEventListener("click", function () {
+    dialogClose();
+    try { localStorage.removeItem("nyabox.live"); } catch (e) {}
+    live.forEach(function (id, i) { setTimeout(function () { startVM(id); }, i * 1500); });
+  });
+  $("[data-dismiss]", d).addEventListener("click", function () {
+    dialogClose();
+    try { localStorage.removeItem("nyabox.live"); } catch (e) {}
+  });
+}
+
+/* ---------------- 主题 ---------------- */
+var THEMES = {
+  classic: "",
+  dark:
+    "body,.v8,.rebar,.v8-workspace,.v8-list,.v8-details,.v8-menubar,.v8-list.is-details{background:#202227!important;color:#e8e8e8!important}" +
+    ".v8-dropdown,.v8-dialog,.v8-screen-status,#v8-multibar,.v8-statusbar .v8-pane{background:#2b2d33!important;color:#e8e8e8!important;border-color:#555!important}" +
+    ".v8-menuitem,.v8-menusep{color:#e8e8e8!important;border-color:#555!important}" +
+    ".v8-menu:hover,.v8-menu.is-open{background:#0a246a!important;color:#fff!important}" +
+    ".v8-tbtn,.v8-btn,.v8-tbtn.is-down{background:#33353c!important;color:#e8e8e8!important;border-color:#555 #111 #111 #555!important}" +
+    ".v8-tbtn:hover:not([disabled]),.v8-btn:hover{border-color:#888 #111 #111 #888!important}" +
+    ".v8-list-bar{background:#202227!important;border-bottom-color:#555!important}" +
+    "#v8-search,#v8-sort,.v8-dialog input[type=text],.v8-dialog input[type=number],.v8-dialog input[type=url],.v8-dialog select,.v8-dialog textarea{background:#17181c!important;color:#e8e8e8!important;border-color:#555!important}" +
+    ".v8-vm,.v8-vmrow{color:#e8e8e8!important}" +
+    ".v8-vm:hover,.v8-vmrow:hover{background:#2b2d33!important}" +
+    ".v8-vm.is-selected,.v8-vmrow.is-selected,.v8-vm.is-multisel.is-selected,.v8-vmrow.is-multisel.is-selected{background:#0a246a!important;color:#fff!important}" +
+    ".v8-vm.is-multisel,.v8-vmrow.is-multisel{background:#31445e!important}" +
+    ".v8-vm.is-selected span,.v8-vm.is-selected .v8-vm-badge{color:#fff!important}" +
+    ".v8-details-row .k,.v8-details-row .v,.v8-details-head span,.v8-vmrow span,.v8-list-empty{color:#e8e8e8!important}" +
+    ".v8-details-head{background:#202227!important}" +
+    ".v8-details-rule{border-top-color:#555!important;border-bottom-color:#333!important}" +
+    ".v8-screen{background:#202227!important;border-color:#555!important}" +
+    ".v8-statusbar,.v8-statusbar .v8-pane{border-color:#555!important}" +
+    ".v8-overlay{background:rgba(0,0,0,.65)!important}" +
+    ".v8-dialog{border-color:#555 #111 #111 #555!important}" +
+    ".v8-dialog h3,.v8-dialog p,.v8-dialog label,.v8-dialog b,.v8-dialog div,.v8-dialog pre{color:#e8e8e8}" +
+    ".v8-dialog pre{background:#17181c!important;border-color:#555!important}" +
+    ".v8-tsep{background:#555!important}" +
+    "#v8-pad{background:rgba(43,45,51,.95)!important;border-color:#555!important;color:#e8e8e8}" +
+    "#v8-pad .pad-btn{background:#33353c!important;color:#e8e8e8!important;border-color:#555!important}",
+  retro:
+    "body,.v8,.rebar,.v8-workspace,.v8-list-bar{background:#008080!important}" +
+    ".v8-menubar,.v8-menubar .v8-menu{background:#008080!important;color:#fff!important}" +
+    ".v8-list{background:#008080!important}" +
+    ".v8-vm,.v8-vmrow{color:#fff!important}" +
+    ".v8-vm:hover,.v8-vmrow:hover{background:#0a6e6e!important}" +
+    ".v8-vm.is-selected,.v8-vmrow.is-selected,.v8-vm.is-multisel.is-selected,.v8-vmrow.is-multisel.is-selected{background:#0a246a!important;color:#fff!important}" +
+    ".v8-vm.is-multisel,.v8-vmrow.is-multisel{background:#0a6e6e!important}" +
+    ".v8-vm.is-selected span,.v8-vm.is-selected .v8-vm-badge{color:#fff!important}" +
+    ".v8-list.is-details,.v8-details,.v8-details-head{background:#c0c0c0!important;color:#000!important}" +
+    ".v8-details-row .k,.v8-details-row .v,.v8-details-head span,.v8-vmrow span{color:#000!important}" +
+    ".v8-list-empty{color:#d4d0c8!important}" +
+    ".v8-dropdown,.v8-dialog,.v8-screen-status,#v8-multibar,.v8-statusbar .v8-pane{background:#c0c0c0!important;color:#000!important}" +
+    ".v8-menuitem{color:#000!important}" +
+    ".v8-menu:hover,.v8-menu.is-open{background:#0a246a!important;color:#fff!important}" +
+    ".v8-statusbar,.v8-statusbar .v8-pane{border-color:#808080!important}" +
+    ".v8-dialog h3,.v8-dialog p,.v8-dialog label,.v8-dialog b,.v8-dialog div,.v8-dialog pre{color:#000}" +
+    "#v8-search,#v8-sort,.v8-dialog input,.v8-dialog select,.v8-dialog textarea{background:#fff!important;color:#000!important}"
+};
+var themeEl = document.createElement("style");
+themeEl.id = "v8-theme-style";
+document.head.appendChild(themeEl);
+function setTheme(name) {
+  themeEl.textContent = THEMES[name] || "";
+  try { localStorage.setItem("nyabox.theme", name); } catch (e) {}
+  $$(".v8-menuitem").forEach(function (b) {
+    if (/^theme-/.test(b.dataset.act || "")) b.classList.toggle("is-on", b.dataset.act === "theme-" + name);
+  });
+  statusLeft("主题已切换：" + (name === "dark" ? "暗色" : name === "retro" ? "怀旧蓝" : "经典银灰"));
+}
+(function () {
+  var saved = "classic";
+  try { saved = localStorage.getItem("nyabox.theme") || "classic"; } catch (e) {}
+  if (THEMES[saved]) setTheme(saved);
+})();
+
+/* ---------------- 动作入口 ---------------- */
+document.addEventListener("click", function (e) {
+  var el = e.target.closest && e.target.closest("[data-act='snapshots'],[data-act='import-batch'],[data-act='theme-classic'],[data-act='theme-dark'],[data-act='theme-retro']");
+  if (!el) return;
+  e.stopPropagation();
+  var act = el.dataset.act;
+  if (act === "snapshots") openSnapshots();
+  else if (act === "import-batch") openBatchImport();
+  else setTheme(act.replace("theme-", ""));
+});
+nyaCrashRecover();
+</script>
+
+<script>
+"use strict";
+/* ============================================================
+   扩展功能 3：统计面板 / 开机自动恢复
+   ============================================================ */
+
+/* ---------------- 统计面板 ---------------- */
+var STATS = { open: false, timer: null, lastCounter: 0, lastTime: 0, mips: 0 };
+function statsRender() {
+  var el = document.getElementById("v8-stats");
+  if (!el) return;
+  var r = state.running;
+  var rows;
+  if (!r) {
+    rows = "<tr><td colspan='3'><i style='color:#666'>没有正在运行的虚拟机</i></td></tr>";
+  } else {
+    var secs = Math.floor((Date.now() - (r.startTs || Date.now())) / 1000);
+    var dur = Math.floor(secs / 3600) + ":" + ("0" + (Math.floor(secs / 60) % 60)).slice(-2) + ":" + ("0" + (secs % 60)).slice(-2);
+    var cnt = 0;
+    try { cnt = r.machine.get_instruction_counter ? r.machine.get_instruction_counter() : 0; } catch (e) {}
+    var dt = (Date.now() - STATS.lastTime) / 1000;
+    if (dt > 0.4 && STATS.lastCounter) STATS.mips = Math.max(0, ((cnt - STATS.lastCounter) / dt) / 1e6);
+    STATS.lastCounter = cnt; STATS.lastTime = Date.now();
+    rows =
+      "<tr><td>虚拟机</td><td colspan='2'><b>" + esc(r.vm.name) + "</b></td></tr>" +
+      "<tr><td>状态</td><td colspan='2'>" + (r.paused ? "已暂停" : "运行中") + "</td></tr>" +
+      "<tr><td>运行时长</td><td colspan='2'>" + dur + "</td></tr>" +
+      "<tr><td>内存</td><td colspan='2'>" + (r.vm.memMB || 64) + " MB</td></tr>" +
+      "<tr><td>执行速率</td><td colspan='2'>" + STATS.mips.toFixed(1) + " MIPS（约）</td></tr>" +
+      "<tr><td>累计指令</td><td colspan='2'>" + (cnt / 1e9).toFixed(2) + " G 条</td></tr>" +
+      "<tr><td>会话数</td><td colspan='2'>" + Object.keys(state.sessions).length + " 台同时运行</td></tr>";
+  }
+  el.querySelector("[data-stats-body]").innerHTML = rows;
+}
+function toggleStats(force) {
+  STATS.open = force === undefined ? !STATS.open : force;
+  var el = document.getElementById("v8-stats");
+  if (!el) return;
+  el.classList.toggle("is-open", STATS.open);
+  if (STATS.open) {
+    STATS.lastCounter = 0; STATS.lastTime = Date.now();
+    statsRender();
+    if (!STATS.timer) STATS.timer = setInterval(statsRender, 1000);
+    statusLeft("统计面板已打开。");
+  } else if (STATS.timer) {
+    clearInterval(STATS.timer); STATS.timer = null;
+  }
+}
+(function buildStats() {
+  var el = document.createElement("div");
+  el.id = "v8-stats";
+  el.innerHTML = "<div style='font:bold 12px sans-serif;margin-bottom:4px;color:#000'>统计面板 <button class='v8-btn' id='v8-stats-close' style='float:right;font-size:11px'>×</button></div>" +
+    "<table><tbody data-stats-body></tbody></table>";
+  document.body.appendChild(el);
+  el.querySelector("#v8-stats-close").addEventListener("click", function () { toggleStats(false); });
+})();
+
+/* ---------------- 开机自动恢复 + 记录最后运行 ---------------- */
+function autorestoreOn() {
+  try { return localStorage.getItem("nyabox.autorestore") !== "0"; } catch (e) { return true; }
+}
+function updateAutorestoreMenu() {
+  $$("[data-act='autorestore']").forEach(function (el) { el.classList.toggle("is-on", autorestoreOn()); });
+}
+(function () {
+  var _fs = focusSession;
+  focusSession = function () {
+    var r = _fs.apply(this, arguments);
+    try { localStorage.setItem("nyabox.last", state.running ? state.running.id : ""); } catch (e) {}
+    return r;
+  };
+})();
+(function autoRestore() {
+  updateAutorestoreMenu();
+  var crashDialogPending = (function () {
+    try { return !!localStorage.getItem("nyabox.live"); } catch (e) { return false; }
+  })();
+  if (crashDialogPending) return; // 异常恢复弹窗会接管启动
+  if (!autorestoreOn()) return;
+  var last = null;
+  try { last = localStorage.getItem("nyabox.last"); } catch (e) {}
+  if (last && state.vms.some(function (v) { return v.id === last; })) {
+    setTimeout(function () { startVM(last); statusLeft("已自动恢复上次的虚拟机。"); }, 300);
+  }
+})();
+
+/* ---------------- 动作入口 ---------------- */
+document.addEventListener("click", function (e) {
+  var el = e.target.closest && e.target.closest("[data-act='stats'],[data-act='autorestore']");
+  if (!el) return;
+  e.stopPropagation();
+  var act = el.dataset.act;
+  if (act === "stats") toggleStats();
+  else if (act === "autorestore") {
+    try { localStorage.setItem("nyabox.autorestore", autorestoreOn() ? "0" : "1"); } catch (err) {}
+    updateAutorestoreMenu();
+    statusLeft("开机自动恢复上次虚拟机：" + (autorestoreOn() ? "开" : "关"));
+  }
+});
+</script>
+
+<script>
+"use strict";
+/* ============================================================
+   扩展功能 4：右键菜单 / 快捷键增强 / URL 一键启动
+   ============================================================ */
+
+/* ---------------- 右键菜单 ---------------- */
+(function () {
+  var menu = document.createElement("div");
+  menu.id = "v8-ctx";
+  menu.innerHTML =
+    "<button class='v8-menuitem' data-ctx='start'>启动 / 切换</button>" +
+    "<button class='v8-menuitem' data-ctx='settings'>设置…</button>" +
+    "<button class='v8-menuitem' data-ctx='clone'>克隆…</button>" +
+    "<button class='v8-menuitem' data-ctx='export'>导出虚拟机…</button>" +
+    "<div class='v8-menusep'></div>" +
+    "<button class='v8-menuitem' data-ctx='copy'>复制屏幕文本</button>" +
+    "<button class='v8-menuitem' data-ctx='paste'>粘贴文本到虚拟机…</button>" +
+    "<button class='v8-menuitem' data-ctx='shot'>截图…</button>" +
+    "<div class='v8-menusep'></div>" +
+    "<button class='v8-menuitem' data-ctx='delete' style='color:#a00000'>删除…</button>";
+  document.body.appendChild(menu);
+  function hide() { menu.classList.remove("is-open"); }
+  document.addEventListener("contextmenu", function (e) {
+    var row = e.target.closest && e.target.closest(".v8-vm, .v8-vmrow");
+    if (!row || !row.dataset.id) return;
+    e.preventDefault();
+    var vm = state.vms.find(function (v) { return v.id === row.dataset.id; });
+    if (!vm) return;
+    selectVM(vm.id);
+    menu.classList.add("is-open");
+    var mw = 160, mh = 170;
+    menu.style.left = Math.min(e.clientX, window.innerWidth - mw - 8) + "px";
+    menu.style.top = Math.min(e.clientY, window.innerHeight - mh - 8) + "px";
+  });
+  document.addEventListener("click", hide);
+  document.addEventListener("blur", hide);
+  menu.addEventListener("click", function (e) {
+    var act = e.target.closest && e.target.closest("[data-ctx]");
+    hide();
+    if (!act) return;
+    var vm = selectedVM();
+    if (!vm) return;
+    var kind = act.dataset.ctx;
+    if (kind === "start") { if (state.sessions[vm.id]) focusSession(vm.id); else startVM(vm.id); }
+    else if (kind === "settings") openSettings();
+    else if (kind === "clone") cloneVM();
+    else if (kind === "export") exportVM();
+    else if (kind === "copy") vmCopyScreen();
+    else if (kind === "paste") vmPaste();
+    else if (kind === "shot") vmScreenshot();
+    else if (kind === "delete") deleteVM();
+  });
+})();
+
+/* ---------------- 快捷键增强 ---------------- */
+document.addEventListener("keydown", function (e) {
+  var t = e.target;
+  var typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+  var dlgOpen = document.querySelector("#v8-overlay").classList.contains("is-open");
+  if (e.ctrlKey && !e.altKey && e.key >= "1" && e.key <= "9" && !typing && !dlgOpen) {
+    var ids = Object.keys(state.sessions);
+    var n = +e.key - 1;
+    if (ids[n]) { e.preventDefault(); focusSession(ids[n]); }
+    return;
+  }
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === "s" || e.key === "S") && !typing && !dlgOpen) {
+    e.preventDefault();
+    var r = state.running;
+    if (!r) { statusLeft("没有正在运行的虚拟机，无法保存快照。"); return; }
+    var vm = r.vm;
+    Promise.resolve(r.machine.save_state()).then(function (buf) {
+      return idbSet("states", vm.id + "@snapA", buf).then(function () {
+        vm.snapshots = vm.snapshots || {};
+        vm.snapshots.A = { t: Date.now(), size: buf.byteLength };
+        saveVMs();
+        statusLeft("已保存到快照 A（Ctrl+S）");
+        try { OPLOG.log("保存快照 A「" + vm.name + "」（Ctrl+S）"); } catch (e) {}
+      });
+    }).catch(function (err) { statusLeft("快照保存失败：" + err); });
+  }
+});
+
+/* ---------------- URL 一键启动 ---------------- */
+(function () {
+  var q = new URLSearchParams(location.search);
+  var target = q.get("vm");
+  if (!target) return;
+  var hit = state.vms.find(function (v) { return v.id === target; }) ||
+            state.vms.find(function (v) { return v.name === target; });
+  if (!hit) { statusLeft("URL 参数指定的虚拟机不存在：" + target); return; }
+  selectVM(hit.id);
+  if (q.get("autostart") !== "0") {
+    if (state.sessions[hit.id]) { focusSession(hit.id); return; }
+    setTimeout(function () { startVM(hit.id); statusLeft("已通过链接自动启动「" + hit.name + "」。"); }, 400);
+  }
+})();
+</script>
+
+<script>
+"use strict";
+/* ============================================================
+   扩展功能 5：操作日志
+   ============================================================ */
+var OPLOG = {
+  load: function () {
+    try { return JSON.parse(localStorage.getItem("nyabox.oplog") || "[]"); } catch (e) { return []; }
+  },
+  log: function (text) {
+    var list = OPLOG.load();
+    list.push({ t: Date.now(), text: text });
+    if (list.length > 300) list = list.slice(list.length - 300);
+    try { localStorage.setItem("nyabox.oplog", JSON.stringify(list)); } catch (e) {}
+  }
+};
+function vmName(id) {
+  var v = state.vms.find(function (x) { return x.id === id; });
+  return v ? v.name : id;
+}
+(function wrapForLog() {
+  var _startVM = startVM;
+  startVM = function (id) {
+    if (id && !state.sessions[id]) OPLOG.log("启动「" + vmName(id) + "」");
+    return _startVM.apply(this, arguments);
+  };
+  var _stopVM = stopVM;
+  stopVM = function () {
+    if (state.running) OPLOG.log("关机「" + vmName(state.running.id) + "」");
+    return _stopVM.apply(this, arguments);
+  };
+  var _pauseVM = pauseVM;
+  pauseVM = function () {
+    if (state.running) OPLOG.log((state.running.paused ? "继续运行" : "暂停") + "「" + vmName(state.running.id) + "」");
+    return _pauseVM.apply(this, arguments);
+  };
+  var _resetVM = resetVM;
+  resetVM = function () {
+    if (state.running) OPLOG.log("重启「" + vmName(state.running.id) + "」");
+    return _resetVM.apply(this, arguments);
+  };
+})();
+function openOpLog() {
+  var render = function (d) {
+    var list = OPLOG.load().slice().reverse();
+    var body = list.length
+      ? list.map(function (it) {
+          var dt = new Date(it.t);
+          var pad = function (n) { return ("0" + n).slice(-2); };
+          return "<div class='oplog-row'><span class='t'>" + dt.getFullYear() + "-" + pad(dt.getMonth() + 1) + "-" + pad(dt.getDate()) + " " + pad(dt.getHours()) + ":" + pad(dt.getMinutes()) + ":" + pad(dt.getSeconds()) + "</span>" + esc(it.text) + "</div>";
+        }).join("")
+      : "<i style='color:#666'>还没有记录。启动、关机、暂停、重启、快照等操作都会记在这里。</i>";
+    $("[data-log-body]", d).innerHTML = body;
+  };
+  var d = dialogOpen(
+    "<h3>操作日志</h3>" +
+    "<div data-log-body style='max-height:320px;overflow:auto;border:1px solid #808080;background:#fff;padding:6px;font-size:12px'></div>" +
+    "<div class='v8-btnrow'><button class='v8-btn' data-clearlog>清空日志</button><button class='v8-btn' data-ok>关闭</button></div>"
+  );
+  render(d);
+  $("[data-ok]", d).addEventListener("click", dialogClose);
+  $("[data-clearlog]", d).addEventListener("click", function () {
+    try { localStorage.removeItem("nyabox.oplog"); } catch (e) {}
+    render(d);
+    statusLeft("操作日志已清空");
+  });
+}
+document.addEventListener("click", function (e) {
+  var el = e.target.closest && e.target.closest("[data-act='oplog']");
+  if (!el) return;
+  e.stopPropagation();
+  openOpLog();
+});
+</script>
+</body>
+</html>
