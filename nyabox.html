@@ -98,6 +98,7 @@
   /* ---- 工具栏（rebar 内的 gripper + flat buttons） ---- */
   .v8-toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: stretch;
     padding: 2px 4px 3px;
     gap: 0;
@@ -164,8 +165,51 @@
   }
   .v8-list-bar input { flex: 1; }
   .v8-list-bar select { width: 130px; }
-  #v8-multibar {
+  /* ---- 触屏键盘 / 触屏鼠标（手机端） ---- */
+  #v8-touch-ctl {
+    position: static;
+    display: none;
+    flex-basis: 100%;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+  }
+  #v8-touch-ctl button, #v8-touchbar button {
+    font: 12px monospace;
+    color: #000;
+    background: #d4d0c8;
+    border: 1px solid;
+    border-color: #fff #404040 #404040 #fff;
+    box-shadow: 1px 1px 0 rgba(0,0,0,.4);
+    padding: 4px 8px;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #v8-touch-ctl button:active, #v8-touchbar button:active { border-color: #404040 #fff #fff #404040; }
+  #v8-touch-ctl button.is-stuck, #v8-touchbar button.is-stuck { background: #0a246a; color: #fff; }
+  #v8-touchbar {
     position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 61;
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+    padding: 3px;
+    background: #d4d0c8;
+    border-top: 1px solid #808080;
+    touch-action: manipulation;
+  }
+  #v8-touchbar.is-open { display: flex; }
+  #v8-touchbar .tb-row { display: flex; gap: 2px; }
+  #v8-touchbar .tb-row button { flex: 1 1 auto; min-width: 0; padding: 7px 1px; white-space: nowrap; }
+  #v8-touchbar .tb-row button.tb-wide { flex: 4 1 auto; }
+  body.is-touch #v8-touch-ctl.is-shown { display: flex; }
+
+  #v8-multibar {    position: absolute;
     left: 8px;
     bottom: 34px;
     z-index: 30;
@@ -517,6 +561,12 @@
   </div>
 
   <div id="v8-multibar">已选 <b id="v8-mulcount">0</b> 台虚拟机 <button class="v8-btn" id="v8-multidel">删除所选…</button> <button class="v8-btn" id="v8-multiclear">取消选择</button></div>
+  <div id="v8-touch-ctl">
+    <button type="button" id="v8-tb-kbd">键盘</button>
+    <button type="button" id="v8-tb-mouse">鼠标:左键</button>
+    <button type="button" id="v8-tb-hide">隐藏</button>
+  </div>
+  <div id="v8-touchbar"></div>
   <div class="v8-statusbar">
     <div class="v8-pane grow" id="v8-status-left">就绪</div>
     <div class="v8-pane fixed" id="v8-status-count">0 台虚拟机</div>
@@ -1166,6 +1216,8 @@ function showScreen(vm) { focusSession(vm.id); }
 function showScreenShell() {
   $("#v8-list").style.display = "none";
   $("#v8-screen").classList.add("is-active");
+  var tc = document.getElementById("v8-touch-ctl");
+  if (tc) tc.classList.add("is-shown");
 }
 function makeSessionContainer() {
   var body = $(".v8-screen-body");
@@ -1193,6 +1245,10 @@ function focusSession(id) {
   renderList();
 }
 function showList() {
+  var tc = document.getElementById("v8-touch-ctl");
+  if (tc) tc.classList.remove("is-shown");
+  var tb = document.getElementById("v8-touchbar");
+  if (tb) tb.classList.remove("is-open");
   $("#v8-list").style.display = "flex";
   $("#v8-screen").classList.remove("is-active");
 }
@@ -2547,6 +2603,133 @@ $("#v8-sort").value = getSort();
 $("#v8-sort").addEventListener("change", function () { setSort(this.value); renderList(); });
 $("#v8-multidel").addEventListener("click", bulkDeleteSelected);
 $("#v8-multiclear").addEventListener("click", function () { state.multi.clear(); updateMultiBar(); renderList(); });
+/* ---------------- 触屏键盘 / 触屏鼠标（手机端） ---------------- */
+(function () {
+  var ctl = document.getElementById("v8-touch-ctl");
+  var bar = document.getElementById("v8-touchbar");
+  if (!ctl || !bar) return;
+  var isTouch = ("ontouchstart" in window) || (window.matchMedia && matchMedia("(pointer: coarse)").matches) || window.innerWidth < 760;
+  if (!isTouch) return;
+  document.body.classList.add("is-touch");
+  /* 把键盘/鼠标/隐藏按钮放进工具栏最右侧（用户要求显示在工具栏里） */
+  var tb_host = document.querySelector(".v8-toolbar");
+  if (tb_host) tb_host.appendChild(ctl);
+
+  var KC = { Escape:27, Backspace:8, Tab:9, Enter:13, Space:32,
+    Shift:16, Ctrl:17, Alt:18,
+    ArrowLeft:37, ArrowUp:38, ArrowRight:39, ArrowDown:40,
+    Delete:46, Insert:45, Home:36, End:35, PageUp:33, PageDown:34 };
+  var MODS = { Shift:"Shift", Ctrl:"Ctrl", Alt:"Alt" };
+  var stuck = {};
+
+  var ROWS = [
+    "Esc|F1|F2|F3|F4|F5|F6|F7|F8|F9|F10|F11|F12",
+    "1|2|3|4|5|6|7|8|9|0|-|=|⌫:Backspace",
+    "Tab|Q|W|E|R|T|Y|U|I|O|P|[|]",
+    "A|S|D|F|G|H|J|K|L|;|'|Enter",
+    "Shift|Z|X|C|V|B|N|M|,|.|/|↑:ArrowUp",
+    "Ctrl|Alt|Space::tb-wide|←:ArrowLeft|↓:ArrowDown|→:ArrowRight",
+    "Ins:Insert|Del:Delete|Home|End|PgUp:PageUp|PgDn:PageDown"
+  ];
+
+  function keyInfo(tok) {
+    var parts = tok.split(":");
+    var label = parts[0];
+    var key = parts[1] || (label.length === 1 ? label.toLowerCase() : label);
+    var code = parts[2] || (key.length === 1 ? "Key" + key.toUpperCase() : key);
+    var kc = KC[key] !== undefined ? KC[key] : (key.length === 1 && /[a-zA-Z]/.test(key) ? key.toUpperCase().charCodeAt(0) : (/[0-9]/.test(key) ? 48 + (+key) : undefined));
+    return { label: label, key: key, code: code, kc: kc };
+  }
+
+  function screenEl() {
+    return document.getElementById("v8-screen-container") || document.querySelector("#v8-screen .v8-screen-body") || document.body;
+  }
+
+  function fire(type, info, mods) {
+    var ev;
+    try {
+      ev = new KeyboardEvent(type, {
+        key: info.key, code: info.code, keyCode: info.kc, which: info.kc,
+        bubbles: true, cancelable: true,
+        ctrlKey: !!(mods && mods.ctrl), altKey: !!(mods && mods.alt), shiftKey: !!(mods && mods.shift)
+      });
+    } catch (e) {
+      ev = document.createEvent("KeyboardEvent");
+      ev.initKeyboardEvent(type, true, true, window, info.key, 0, (mods && mods.ctrl ? 2 : 0) | (mods && mods.alt ? 8 : 0) | (mods && mods.shift ? 1 : 0), false, info.kc);
+    }
+    Object.defineProperty(ev, "keyCode", { get: function () { return info.kc; } });
+    Object.defineProperty(ev, "which", { get: function () { return info.kc; } });
+    screenEl().dispatchEvent(ev);
+  }
+
+  function releaseStuck() {
+    Object.keys(stuck).forEach(function (k) {
+      if (!stuck[k]) return;
+      fire("keyup", { key: k, code: k, kc: KC[k] });
+      stuck[k] = false;
+    });
+    bar.querySelectorAll(".is-stuck").forEach(function (b) { b.classList.remove("is-stuck"); });
+  }
+
+  function pressKey(info, btn) {
+    if (!state.running) { statusLeft("先启动一台虚拟机，再用触屏键盘。"); return; }
+    if (MODS[info.key] !== undefined) {
+      var name = MODS[info.key];
+      if (stuck[info.key]) { fire("keyup", info); stuck[info.key] = false; btn.classList.remove("is-stuck"); }
+      else { fire("keydown", info); stuck[info.key] = true; btn.classList.add("is-stuck"); }
+      return;
+    }
+    var mods = { ctrl: stuck["Ctrl"], alt: stuck["Alt"], shift: stuck["Shift"] };
+    fire("keydown", info, mods);
+    fire("keyup", info, mods);
+    releaseStuck();
+  }
+
+  ROWS.forEach(function (row) {
+    var div = document.createElement("div");
+    div.className = "tb-row";
+    row.split("|").forEach(function (tok) {
+      var info = keyInfo(tok);
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = info.label;
+      if (tok.split(":").indexOf("tb-wide") !== -1 || info.key === "Space") btn.className = "tb-wide";
+      btn.addEventListener("click", function () { pressKey(info, btn); });
+      div.appendChild(btn);
+    });
+    bar.appendChild(div);
+  });
+
+  var btnKbd = document.getElementById("v8-tb-kbd");
+  var btnMouse = document.getElementById("v8-tb-mouse");
+  var btnHide = document.getElementById("v8-tb-hide");
+  var btnMode = 0; // 0 左键 2 右键
+
+  btnKbd.addEventListener("click", function () { bar.classList.toggle("is-open"); });
+  btnHide.addEventListener("click", function () { bar.classList.remove("is-open"); });
+
+  btnMouse.addEventListener("click", function () {
+    btnMode = btnMode === 0 ? 2 : 0;
+    btnMouse.textContent = btnMode === 0 ? "鼠标:左键" : "鼠标:右键";
+    statusLeft(btnMode === 0 ? "触屏点按 = 鼠标左键" : "触屏点按 = 鼠标右键");
+  });
+
+  /* 右键模式：拦截默认触摸点击，改为发送右键 */
+  var sc = document.getElementById("v8-screen-container");
+  if (sc) {
+    sc.addEventListener("touchend", function (e) {
+      if (btnMode !== 2) return;
+      e.stopImmediatePropagation();
+      var t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      var el = document.elementFromPoint(t.clientX, t.clientY) || e.target;
+      var opts = { bubbles: true, cancelable: true, view: window, clientX: t.clientX, clientY: t.clientY, button: 2, buttons: 2 };
+      el.dispatchEvent(new MouseEvent("mousedown", opts));
+      el.dispatchEvent(new MouseEvent("mouseup", opts));
+    }, true);
+  }
+})();
+
 statusLeft("就绪 — 双击虚拟机图标启动，或点“新建”创建一台。");
 window.addEventListener("message", function (e) {
   if (e.data === "NyaBox:focus") { try { $("#v8root").focus(); } catch (x) {} }
