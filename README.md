@@ -1,4 +1,4 @@
-# NyaBox — 浏览器里的 Windows 95 虚拟机管理器
+# NyaBox — 浏览器里的虚拟机管理器
 
 NyaBox 是一个纯前端的 x86 虚拟机管理器，基于 [v86](https://github.com/copy/v86) 引擎（WebAssembly）。
 不需要安装任何东西，打开 `nyabox.html` 就能在浏览器里创建、运行和管理多台虚拟机，支持 Windows 95/98、FreeDOS、KolibriOS、Linux 等。
