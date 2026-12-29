@@ -31,6 +31,11 @@ NyaBox 是一个纯前端的 x86 虚拟机管理器，基于 [v86](https://githu
 | Alpine Linux x86_64 | 光盘 (ISO) | 512MB |
 | 自定义镜像 | 软盘 / 光盘 / 硬盘 | 16–8192MB |
 
+
+### 界面
+<img src="https://r2.uploads.tw/2026/12/l1E9V4EaHu.webp" alt="7DB518DDA82B62AB0D0D5CCECF9702E1">
+<img src="https://r2.uploads.tw/2026/12/gtRSppCeui.webp" alt="B59FB68E02BF8246568C9C7C8D0EFF08">
+
 ## 🚀 快速开始
 
 ### 本地运行（推荐，完整功能）
